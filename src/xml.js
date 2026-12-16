@@ -1,0 +1,59 @@
+/* Parse XML as data only. Do not mount model nodes in the document. */
+(function (api) {
+  "use strict";
+  const {analyze} = api;
+  const MAX = 32 * 1024 * 1024;
+  function parse(xml) {
+    if (xml.length > MAX) throw Error("File exceeds 32 MiB.");
+    if (xml.includes("\0") || /<roblox!/.test(xml.slice(0, 64)))
+      throw Error("Binary input. Export .rbxmx or .rbxlx as XML from Studio.");
+    if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error("DTD and entity declarations are unsupported.");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    const root = doc.documentElement;
+    if (root.tagName !== "roblox" || doc.querySelector("parsererror"))
+      throw Error("Expected well-formed Roblox XML (.rbxmx or .rbxlx).");
+    const records = [];
+    function walk(node, parent, depth) {
+      if (depth > 128 || records.length >= 50000) throw Error("Limit of 50,000 instances or 128 levels exceeded.");
+      const type = node.getAttribute("class");
+      if (!type) throw Error("Item is missing its class.");
+      const obj = {parent, type, id: node.getAttribute("referent"), name: type,
+        refs: Object.create(null), assets: []};
+      const index = records.push(obj) - 1;
+      for (const child of node.children) {
+        if (child.tagName !== "Properties") continue;
+        for (const p of child.children) {
+          const key = p.getAttribute("name");
+          if (!key) continue;
+          if (key === "Source") {
+            obj.source = p.textContent;
+            continue;
+          }
+          if (key === "Name") obj.name = p.textContent;
+          if (p.tagName === "Ref") obj.refs[key] = p.textContent.trim();
+          if (key === "Anchored") obj.anchored = p.textContent.trim() === "true";
+          if ((key === "Disabled" && p.textContent.trim() === "true") ||
+              (key === "Enabled" && p.textContent.trim() === "false")) obj.disabled = true;
+          if (key === "CFrame") {
+            const coords = ["X", "Y", "Z"].map(k => Number(p.querySelector(k)?.textContent));
+            if (coords.every(Number.isFinite)) obj.position = coords;
+          }
+          if (["Content", "ContentId", "string"].includes(p.tagName) && key !== "Name") {
+            const match = p.textContent.trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:[\w.-]+\.)?roblox\.com\/[^?#]*\?(?:[^#]*&)?id=)(\d+)(?:[&#].*)?$/i);
+            if (match) obj.assets.push({property: key, id: match[1]});
+          }
+        }
+      }
+      for (const child of node.children)
+        if (child.tagName === "Item") walk(child, index, depth + 1);
+    }
+    for (const item of root.children) if (item.tagName === "Item") walk(item, -1, 1);
+    if (!records.length) throw Error("This export contains no instances.");
+    return analyze(records);
+  }
+  async function read(file) {
+    if (file.size > MAX) throw Error("File exceeds 32 MiB.");
+    return parse(await file.text());
+  }
+  Object.assign(globalThis.RigTrace, {parse, read});
+})(globalThis.RigTrace);

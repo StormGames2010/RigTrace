@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>RigTrace parser tests</title>
+<h1>Browser tests</h1><pre id="out">Running</pre>
+<script src="../src/analyze.js"></script><script src="../src/xml.js"></script><script src="../src/demo.js"></script>
+<script>
+const out = document.querySelector("#out");
+let count=0;
+function check(ok,label) {
+  if (!ok) {out.textContent="FAIL "+label; throw Error(label);}
+  count++;
+}
+const {parse, compare}=RigTrace;
+const demo=parse(demoXML());
+check(demo.totals.parts===16,"part count");
+check(demo.totals.groups===2,"broken wrist");
+check(demo.assets[0].id==="123456","asset");
+check(compare(parse(demoXML(true)),demo).length===3,"demo baseline");
+for (const xml of ["<bad>", "<roblox/>", "<roblox!binary", "<!DOCTYPE a><roblox/>",
+  '<roblox><Item/></roblox>']) {
+  let failed=false;
+  try {parse(xml);} catch {failed=true;}
+  check(failed,"invalid XML accepted");
+}
+const sample=parse('<roblox><Item class="Script"><Properties><ProtectedString name="Source"><![CDATA[private_test]]></ProtectedString><bool name="Disabled">true</bool><string name="Name">&lt;img&gt;</string></Properties></Item></roblox>');
+check(!JSON.stringify(sample).includes("private_test"),"source leakage");
+check(sample.rows[0].script==="disabled","disabled flag");
+check(sample.rows[0].name==="<img>","escaped text");
+out.textContent="PASS "+count;
+</script></html>

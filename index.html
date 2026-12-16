@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>RigTrace · Model inspector</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<header><div class="shell bar">
+  <strong class="logo"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M18 2 32 10V26L18 34 4 26V10Z M4 10 18 18 32 10 M18 18V34 M11 6 25 14V22"/></g></svg>RigTrace</strong>
+  <span class="sub">XML INSPECTOR</span><span class="spacer"></span><span class="offline">Local only</span><button id="demo">Load demo</button>
+</div></header>
+<main class="shell">
+  <section class="actions">
+    <div class="name"><small id="source">DEMO MODEL</small><h1 id="filename"></h1></div>
+    <button id="export">Export JSON</button>
+    <button id="baseline">Compare with…</button>
+    <button class="primary" id="open">＋ Open model</button>
+    <input type="file" id="file" accept=".rbxmx,.rbxlx,.xml" hidden>
+    <input type="file" id="other" accept=".rbxmx,.rbxlx,.xml" hidden>
+  </section>
+  <div id="status" role="status"></div>
+  <div id="stats"></div>
+  <section class="board">
+    <article class="card">
+      <div class="bar title"><h2>Connection map</h2><span class="spacer"></span>
+        <select id="plane" aria-label="Projection"><option>Front</option><option>Side</option><option>Top</option></select>
+        <button id="fit">Fit</button>
+      </div>
+      <div class="map"><canvas id="canvas" aria-label="Part centers and enabled joints. Use the Instances list for keyboard selection."></canvas>
+        <small id="caption"></small>
+      </div>
+      <div class="legend"><span>Connected</span><span>Anchored</span><span>Isolated</span><span>Selected</span></div>
+      <div class="inspect"><small>INSPECTOR</small><h3 id="focus"></h3><div id="details"></div></div>
+    </article>
+    <article class="card report">
+      <nav id="tabs" aria-label="Report sections"></nav>
+      <div class="search"><input type="search" id="filter" placeholder="Search paths, classes, asset IDs…" aria-label="Filter results"><select id="level" aria-label="Finding level"><option value="">All levels</option><option value="error">Errors</option><option value="review">Review</option><option value="note">Notes</option></select></div>
+      <div id="context"></div>
+      <div id="results"></div>
+      <div class="bar pager"><span id="count"></span><span class="spacer"></span><button id="prev" aria-label="Previous page">←</button><button id="next" aria-label="Next page">→</button></div>
+    </article>
+  </section>
+  <footer>Drop a Studio XML export anywhere · .rbxmx / .rbxlx · 32 MiB max<br>Structural checks only. Verify script behavior and asset permissions in Studio.</footer>
+</main>
+<script src="src/analyze.js"></script>
+<script src="src/xml.js"></script>
+<script src="src/demo.js"></script>
+<script src="src/app.js"></script>
+</body></html>
