@@ -63,5 +63,22 @@ nav button[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
 .empty{padding:35px;text-align:center;color:var(--dim)}
 footer{text-align:center;padding:24px}
 body.drop:after{position:fixed;inset:10px;content:"Open XML export";display:grid;place-items:center;background:#101821ee;border:3px dashed var(--mint);font-size:24px;pointer-events:none}
+a{color:var(--mint);text-decoration:none}
+a:hover{text-decoration:underline}
+.source{margin-right:12px;color:#e0e7f5}
+.download{display:inline-flex;align-items:center;font-weight:600;background:#203d39;border:1px solid #39685d;padding:9px 14px;border-radius:8px;white-space:pre}
+.download:hover,#toggle-demo:hover{background:#2b5249;text-decoration:none}
+.download svg{margin-right:8px}
+.footlinks{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap;margin-top:12px}
+#guide:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px;padding:14px 20px;border:1px solid #304648;border-radius:14px;background:linear-gradient(112deg,#152928,#151922 90%)}
+#guide h2{margin:2px 0 3px;font-size:19px}
+#hint{color:#b4c3ce;font-size:13px}
+#toggle-demo{background:#213835;color:var(--mint);border-color:#39685d}
+#context .bar{margin-top:5px;color:var(--mint);flex-wrap:wrap}
+#context label{cursor:pointer;display:inline-flex;align-items:center;color:#e0e7f5;gap:5px}
+#new-only{accent-color:var(--mint);width:15px;height:15px;cursor:pointer}
+@media(max-width:850px){.sub{display:none}.offline{display:none}#guide:not([hidden]){gap:9px;padding:12px 15px}}
+@media(max-width:560px){.source,.download span{display:none}.download{font-size:12px;padding:9px 7px}.download svg{margin-right:3px}.title{gap:5px}.title button,.title select{padding:5px}.title h2{font-size:15px}.bar.logo{gap:4px}header .bar{gap:5px}header svg{width:26px}}
+@media(max-width:360px){.download svg{display:none}.logo svg{width:21px}.logo{gap:3px}.title{flex-wrap:wrap}}
 @media(max-width:1000px){.board{grid-template-columns:1fr}.report{height:570px}#stats{gap:7px}#stats div{padding:10px}}
 @media(max-width:690px){#stats{grid-template-columns:repeat(3,1fr)}.sub{display:none}.actions{gap:6px;margin-block:18px}.name{width:100%;margin-bottom:6px}button,select,nav button{padding:9px 7px;font-size:12px}.offline{margin-right:0}.legend{gap:10px}.logo{font-size:19px}.search{padding:10px}nav{padding:5px}.title{padding:12px}}

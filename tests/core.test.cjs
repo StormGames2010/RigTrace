@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {analyze, compare, matchScope} = require("../src/analyze.js").RigTrace;
+const {analyze, compare, compareFindings, matchScope} = require("../src/analyze.js").RigTrace;
 const item = (type,name,parent=-1,props={}) => ({type,name,id:name,parent,...props});
 const a=item("Part","A"), b=item("MeshPart","B");
 const joint=(p,q,opts={})=>item("Motor6D","Joint",-1,{refs:{Part0:p,Part1:q},...opts});
@@ -77,4 +77,43 @@ test("large chain produces one component",()=>{
     if(i) data.push({...joint("p"+(i-1),"p"+i),name:"j"+i,id:"j"+i});
   }
   assert.equal(analyze(data).components[0].members.length,5000);
+});
+test("new findings preserve selection indices and resolved findings omit stale indices",()=>{
+  const intact=analyze([a,b,joint("A","B")]);
+  const broken=analyze([a,b,joint("A","null")]);
+  const delta=compareFindings(intact,broken);
+  assert.deepEqual(delta.new.map(f=>f.code),["BROKEN_LINK","LOOSE_PART","LOOSE_PART"]);
+  for (const f of delta.new) assert.equal(broken.rows[f.index].path,f.path);
+  assert.deepEqual(delta.resolved,[]);
+  const fixed=compareFindings(broken,intact);
+  assert.deepEqual(fixed.new,[]);
+  assert.deepEqual(fixed.resolved,delta.new.map(({index,...rest})=>rest));
+});
+test("baseline matching ignores ID and row order changes, but catches newly enabled scripts",()=>{
+  const script=item("Script","Run",-1,{disabled:true,source:"private_one"});
+  const old=analyze([a,script]);
+  const current=analyze([{...script,id:"other",source:"private_two"},a]);
+  assert.deepEqual(compareFindings(old,current),{new:[],resolved:[]});
+  const delta=compareFindings(old,analyze([{...script,disabled:false},a]));
+  assert.equal(delta.new[0].level,"review");
+  assert.equal(delta.resolved[0].level,"note");
+  assert.ok(!JSON.stringify(delta).includes("private_"));
+});
+test("scoped findings ignore outside scripts and match escaped model names both ways",()=>{
+  const model=item("Model","Atlas/#1"), workspace=item("Workspace","Scene");
+  const one=analyze([model,item("Script","Run",0)]);
+  const place=analyze([workspace,{...model,parent:0},item("Script","Run",1),
+    item("Script","Guest",0),item("ModuleScript","Library",1)]);
+  const delta=compareFindings(one,place);
+  assert.deepEqual(delta.new.map(f=>f.path),["/Scene/Atlas%2F%231/Library"]);
+  assert.deepEqual(delta.resolved,[]);
+  const inverse=compareFindings(place,one);
+  assert.deepEqual(inverse.new,[]);
+  assert.deepEqual(inverse.resolved.map(f=>f.path),["/Scene/Atlas%2F%231/Library"]);
+});
+test("an existing broken joint with a newly missing endpoint is flagged again",()=>{
+  const delta=compareFindings(analyze([a,b,joint("A","null")]),analyze([a,b,joint("null","B")]));
+  assert.deepEqual(delta.new.map(f=>f.code),["BROKEN_LINK"]);
+  assert.match(delta.new[0].detail,/Part0/);
+  assert.match(delta.resolved[0].detail,/Part1/);
 });

@@ -1,5 +1,7 @@
 # RigTrace
 
+**[Open the interactive demo](https://stormgames2010.github.io/RigTrace/)** · **[Download RigTrace.html](https://github.com/StormGames2010/RigTrace/releases/latest/download/RigTrace.html)** · [Release notes](https://github.com/StormGames2010/RigTrace/releases/latest)
+
 Trace a loose hand back to its broken joint. Review which scripts arrived with a model. Compare a rig against the copy in a saved place.
 
 RigTrace is a local, read-only inspector for Roblox XML exports. It runs in a modern desktop browser without a server, dependencies or an account.
@@ -12,7 +14,7 @@ RigTrace is a local, read-only inspector for Roblox XML exports. It runs in a mo
 
 1. Download the source archive, extract it and open `index.html`. If you have the portable release, open `RigTrace.html` directly.
 2. Select **BROKEN_LINK** in the built-in Atlas example. Its right wrist is missing Part1. Select **LOOSE_PART** to highlight the hand on the map.
-3. Open **Changes** to see how the broken export differs from the clean example. The example is synthetic and contains no executable script source.
+3. Use **Show repaired rig** and open **Changes**. Notice how the wrist connects and the extra script disappears. The example is synthetic and contains no executable script source.
 4. Drop a Studio XML model (`.rbxmx`) or place (`.rbxlx`) into the window. Choose **Compare with…** and select an **older** file. Changes point from the older file to the currently open one.
 
 Scroll to zoom around the pointer, drag to pan, switch between front, side and top projections, or select an instance by path. **Fit** resets the view. The map uses saved part centers. Overlapping parts can be selected individually from **Instances**.
@@ -34,6 +36,10 @@ Scroll to zoom around the pointer, drag to pan, switch between front, side and t
 **Assets** lists recognized numeric IDs in rbxassetid URLs and Roblox URLs with an id query parameter. IDs stay strings. No requests are made to check ownership, availability or permissions.
 
 ## Comparing versions
+
+Under **Findings**, choose **New only** to show findings introduced since the earlier export. The counters and JSON field `findingDelta` track new and resolved findings by path, code, severity and message. A changed severity counts as a resolution and a new finding. Resolved means a finding no longer matches, which can also happen when a part is renamed or removed.
+
+Use **PNG** to save the current projection, selection and zoom without instance paths or source text. Review the image before posting it. Geometry can identify a private project.
 
 Paths use names and sibling order, escaping %, / and #. XML referent renumbering alone is ignored. Moves and renames appear as removal plus addition. Reordering siblings with identical names can produce misleading comparisons.
 
