@@ -127,19 +127,41 @@
     }
     return {before: find(after, before), after: find(before, after)};
   }
+  const inScope = (path, prefix) => !prefix || path === prefix || path?.startsWith(prefix+"/");
+  const localPath = (path, prefix) => prefix && inScope(path, prefix) ?
+    path.slice(prefix.lastIndexOf("/")) : path;
+
+  // Match findings by what the user sees, independent of XML IDs and row order.
+  // A change of severity or affected endpoint introduces a new finding.
+  function compareFindings(before, after, scope = matchScope(before, after)) {
+    function key(f, prefix) {
+      return JSON.stringify([localPath(f.path, prefix), f.code, f.level, f.detail]);
+    }
+    const previous = new Map(), added = [];
+    for (const f of before.findings)
+      if (inScope(f.path, scope.before)) previous.set(key(f, scope.before), f);
+    for (const f of after.findings) {
+      if (!inScope(f.path, scope.after)) continue;
+      if (!previous.delete(key(f, scope.after))) added.push(f);
+    }
+    // Resolved paths belong to the baseline. Their indices cannot select current rows.
+    const resolved = Array.from(previous.values(), ({level, code, path, detail}) =>
+      ({level, code, path, detail}));
+    return {new: added, resolved};
+  }
+
   function compare(before, after, scope = matchScope(before, after)) {
     function snapshot(report, prefix, sourceMap) {
       const catalog = new Map();
-      const local = p => prefix && (p === prefix || p?.startsWith(prefix+"/")) ?
-        p.slice(prefix.lastIndexOf("/")) : p;
+      const local = p => localPath(p, prefix);
       for (const row of report.rows) {
-        if (prefix && row.path !== prefix && !row.path.startsWith(prefix+"/")) continue;
+        if (!inScope(row.path, prefix)) continue;
         const {type, anchored, position, script, link, enabled} = row;
         if (sources.has(row)) sourceMap.set(local(row.path), sources.get(row));
         catalog.set(local(row.path), {type, anchored, position, script, link:link?.map(local), enabled, assets: []});
       }
       for (const a of report.assets) {
-        if (!prefix || a.path === prefix || a.path.startsWith(prefix+"/"))
+        if (inScope(a.path, prefix))
           catalog.get(local(a.path))?.assets.push(a.property + "=" + a.id);
       }
       for (const entry of catalog.values()) entry.assets.sort();
@@ -164,5 +186,5 @@
       if (!right.has(path)) changes.push({kind: "removed", path, detail: entry.type});
     return changes;
   }
-  scope.RigTrace = {analyze, compare, matchScope};
+  scope.RigTrace = {analyze, compare, compareFindings, matchScope};
 })(typeof module === "object" ? module.exports : globalThis);
