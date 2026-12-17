@@ -1,0 +1,24 @@
+name: Check RigTrace
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/core.test.cjs
+      - run: node tools/build.cjs
+      - name: Run browser parser tests and load the standalone app
+        run: |
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/tests/browser.html" > "$RUNNER_TEMP/tests.html"
+          grep -q '<pre id="out">PASS 12</pre>' "$RUNNER_TEMP/tests.html"
+          google-chrome --headless --disable-gpu --dump-dom "file://$PWD/dist/RigTrace.html" > "$RUNNER_TEMP/demo.html"
+          grep -q '<h1 id="filename">Atlas.rbxmx</h1>' "$RUNNER_TEMP/demo.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RigTrace
+          path: dist/RigTrace.html
