@@ -21,8 +21,12 @@ Ziehe anschließend einen XML-Export aus Roblox Studio in das Fenster. Nutze `.r
 | Assets | Suche nach erkannten Asset-IDs. Zugriffsrechte prüfst du in Studio. |
 | Changes | Öffne zuerst die neuere Version und wähle über **Compare with…** die ältere. |
 
-Beim Vergleich eines Einzelmodells mit einem Place sucht RigTrace ein gleichnamiges, eindeutiges Modell direkt unter Workspace. Dann berücksichtigt der Vergleich nur diesen Teil des Places. Die Ansicht nennt den gewählten Bereich. Verschobene oder umbenannte Objekte erscheinen als entfernt und hinzugefügt.
+Beim Vergleich eines Einzelmodells mit einem Place sucht RigTrace ein gleichnamiges, eindeutiges Modell direkt unter Workspace. Der Vergleich und **New only** prüfen dann nur die Verbindungen innerhalb dieses Modells. Verweise nach außen können dort als fehlend erscheinen. Der Hauptbericht zeigt weiterhin die ganze aktuelle Datei. Verschobene oder umbenannte Objekte erscheinen als entfernt und hinzugefügt.
 
-**Export JSON** enthält unter anderem Objektnamen, Pfade, Positionen und Asset-IDs. Prüfe den Bericht vor der Weitergabe. Der Quelltext von Skripten bleibt aus dem Bericht heraus. RigTrace führt keine Skripte aus und kann die Unbedenklichkeit eines Modells nicht bestätigen.
+Wähle im reparierten Beispiel **Changes** und aktiviere **Size or rotation**. Klicke auf **RightHand**. Die Hand ist um 90° gedreht und schmaler geworden. Die gestrichelte gelbe Box zeigt die früheren Maße, die durchgezogene grüne die aktuellen. Beide liegen zum Vergleich am heutigen Mittelpunkt. Die Boxen zeigen die Abmessungen des Teils, auch bei komplexen Meshes. Bei fehlenden Maßen oder ungültiger Ausrichtung entfällt die jeweilige Box.
+
+Suche unter **Changes** nach `size` oder `rotation`, um Größenänderungen und Drehungen am selben Ort zu finden. Die Maße stehen in der Reihenfolge X, Y, Z in Studs. Die kürzeste Drehung zwischen zwei gültigen Ausrichtungen erscheint in Grad (0–180°). Abweichungen unter 0,01° können durch Rundung entstehen. Fehlt eine gültige Matrix, entfällt die Winkelangabe. Im JSON enthält `changes[].geometry` beide Originalwerte unter `before` und `after`. Die neun Matrixwerte stehen zeilenweise im Bericht. Fehlende oder unvollständige Angaben erscheinen als `null`.
+
+**Export JSON** enthält unter anderem Objektnamen, Pfade, Positionen, Größen, Drehungen und Asset-IDs. Prüfe den Bericht vor der Weitergabe. Der Quelltext von Skripten bleibt aus dem Bericht heraus. RigTrace führt keine Skripte aus und kann die Unbedenklichkeit eines Modells nicht bestätigen.
 
 Die Karte zeigt Mittelpunkte und unterstützte Verbindungen. Ausrichtung, Form und einige Constraints fehlen. Die Grenzen liegen bei 32 MiB, 50.000 Instanzen und 128 Ebenen. [Technische Details und Tests](README.md)

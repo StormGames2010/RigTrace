@@ -8,13 +8,13 @@ RigTrace is a local, read-only inspector for Roblox XML exports. It runs in a mo
 
 [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-![The Atlas demo with its disconnected right hand selected](docs/atlas.png)
+![Atlas after the wrist repair, with both hand outlines and a 90° turn](docs/atlas.png)
 
 ## Try it in a minute
 
 1. Download the source archive, extract it and open `index.html`. If you have the portable release, open `RigTrace.html` directly.
 2. Select **BROKEN_LINK** in the built-in Atlas example. Its right wrist is missing Part1. Select **LOOSE_PART** to highlight the hand on the map.
-3. Use **Show repaired rig** and open **Changes**. Notice how the wrist connects and the extra script disappears. The example is synthetic and contains no executable script source.
+3. Use **Show repaired rig** and open **Changes**. Check **Size or rotation**, then select **RightHand**. The hand turned 90° and got narrower. Its joint now connects and the extra script is gone. The example is synthetic and contains no executable script source.
 4. Drop a Studio XML model (`.rbxmx`) or place (`.rbxlx`) into the window. Choose **Compare with…** and select an **older** file. Changes point from the older file to the currently open one.
 
 Scroll to zoom around the pointer, drag to pan, switch between front, side and top projections, or select an instance by path. **Fit** resets the view. The map uses saved part centers. Overlapping parts can be selected individually from **Instances**.
@@ -43,13 +43,17 @@ Use **PNG** to save the current projection, selection and zoom without instance 
 
 Paths use names and sibling order, escaping %, / and #. XML referent renumbering alone is ignored. Moves and renames appear as removal plus addition. Reordering siblings with identical names can produce misleading comparisons.
 
-When one export consists of a single Model and the other has exactly one direct Model child of Workspace with that name, comparison is scoped to that model. The scope appears in **Changes**. Objects elsewhere in the place are excluded from this comparison. Otherwise full paths are used.
+When one export consists of a single Model and the other has exactly one direct Model child of Workspace with that name, comparison is scoped to that model. The scope appears in **Changes**. The comparison and **New only** evaluate connections inside the model. A joint pointing outside it can therefore appear unresolved even if it works in the full place. The main report still covers the entire current file. Otherwise full paths are used.
 
-Tracked fields include class, part center, anchoring, resolved joint endpoints, joint and script state, asset references and differences in available script source text. Rotation, dimensions, animation pose data, other properties and unavailable source cannot be fully compared. Identical results do not imply identical files.
+Select **Size or rotation** to isolate changed dimensions and orientations on matched parts. When the part has a center, size and valid orientation, the map draws bounding boxes at its **current center**. A dashed amber outline shows the earlier box and a solid mint outline shows the current box. Switch projections to see a change along another axis. Boxes represent part dimensions, including for meshes and wedges. The actual surface and the previous center are omitted.
+
+Search **Changes** for `rotation` or `size` to find parts that turned or changed size in place. Dimensions follow X, Y, Z in studs. Rotation shows the shortest turn between two valid orientations in degrees (0–180°). Changes below 0.01° can reflect rounding. Missing or invalid matrices give no angle. In JSON, `changes[].geometry` preserves previous and current values as `before` and `after`. Matrices contain nine numbers in row order. Missing or incomplete values appear as `null`.
+
+Other tracked fields include class, part center, anchoring, resolved joint endpoints, joint and script state, asset references and differences in available script source text. Animation poses, mesh surfaces, other properties and unavailable source cannot be fully compared. Identical results do not imply identical files.
 
 ## Privacy and limits
 
-The app reads files in browser memory. It never evaluates Luau. Available source text is compared locally and omitted from JSON. Reports **do** include names, paths, positions, changes and asset IDs. Review them before sharing. A clean report cannot establish that an asset is safe.
+The app reads files in browser memory. It never evaluates Luau. Available source text is compared locally and omitted from JSON. Reports **do** include names, paths, positions, sizes, rotations, changes and asset IDs. Review them before sharing. A clean report cannot establish that an asset is safe.
 
 Use UTF-8 XML. Binary .rbxm and .rbxl files are unsupported. Limits are 32 MiB per file, 50,000 instances, 128 nested item levels and 8,192 characters per path. Large exports may pause the tab. DTDs and entity declarations are rejected.
 

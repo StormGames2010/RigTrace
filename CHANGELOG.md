@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Detect changes in part size and CFrame rotation even when the part stays in place. Inspect dimensions in studs and export both fields in JSON.
+- Filter changed parts by size or rotation. Compare the old and new bounding boxes at the same center, with an interactive 90° hand rotation in Atlas.
+- Keep unrelated parts and external connections out of scoped model comparisons. Select the right object when a Folder shares the model's name.
+- Keep multiple-anchor findings stable when named parts change order.
+
 ## 0.2.0
 
 - Switch between broken and repaired versions of Atlas. Follow the dashed guide to the disconnected hand.
