@@ -3,6 +3,27 @@
   "use strict";
   const {analyze} = api;
   const MAX = 32 * 1024 * 1024;
+  const axes = ["X", "Y", "Z"];
+  const matrix = ["R00", "R01", "R02", "R10", "R11", "R12", "R20", "R21", "R22"];
+  // Keep the position even when a partial export omits the rotation.
+  function numbers(fields, keys) {
+    const values = keys.map(key => fields[key]);
+    return values.every(Number.isFinite) ? values : null;
+  }
+  function readGeometry(p, obj, frame) {
+    const fields = Object.create(null);
+    for (const child of p.children) {
+      const key = child.tagName;
+      const value = child.textContent.trim();
+      fields[key] = value && !child.childElementCount && !(key in fields) ? Number(value) : NaN;
+    }
+    if (frame) {
+      obj.position = numbers(fields, axes);
+      obj.rotation = numbers(fields, matrix);
+    } else {
+      obj.size = numbers(fields, axes);
+    }
+  }
   function parse(xml) {
     if (xml.length > MAX) throw Error("File exceeds 32 MiB.");
     if (xml.includes("\0") || /<roblox!/.test(xml.slice(0, 64)))
@@ -34,10 +55,9 @@
           if (key === "Anchored") obj.anchored = p.textContent.trim() === "true";
           if ((key === "Disabled" && p.textContent.trim() === "true") ||
               (key === "Enabled" && p.textContent.trim() === "false")) obj.disabled = true;
-          if (key === "CFrame") {
-            const coords = ["X", "Y", "Z"].map(k => Number(p.querySelector(k)?.textContent));
-            if (coords.every(Number.isFinite)) obj.position = coords;
-          }
+          if (key === "CFrame") readGeometry(p, obj, true);
+          if (p.tagName === "Vector3" && (key === "size" || key === "Size"))
+            readGeometry(p, obj, false);
           if (["Content", "ContentId", "string"].includes(p.tagName) && key !== "Name") {
             const match = p.textContent.trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:[\w.-]+\.)?roblox\.com\/[^?#]*\?(?:[^#]*&)?id=)(\d+)(?:[&#].*)?$/i);
             if (match) obj.assets.push({property: key, id: match[1]});

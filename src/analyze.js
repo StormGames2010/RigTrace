@@ -11,12 +11,18 @@
   const sources = new WeakMap();
   const attachment = obj => obj && ["Attachment", "Bone"].includes(obj.type);
   const esc = s => s.replaceAll("%", "%25").replaceAll("/", "%2F").replaceAll("#", "%23");
+  const inScope = (path, prefix) => !prefix || path === prefix || path?.startsWith(prefix+"/");
+  const viaAttachments = type => type === "RigidConstraint" || type === "AnimationConstraint";
+  const linkKeys = type => viaAttachments(type) ? ["Attachment0", "Attachment1"] : ["Part0", "Part1"];
+  const priority = {error: 0, review: 1, note: 2};
+  const bySeverity = (a,b) => priority[a.level] - priority[b.level];
+  const addTo = findings => (level, code, row, detail) =>
+    findings.push({level, code, index: row.index, path: row.path, detail});
 
   function analyze(input) {
-    const rows = [], byId = new Map(), findings = [], edges = [], assets = [];
+    const rows = [], byId = new Map(), findings = [], assets = [];
     const siblings = new Map(), counts = new Map();
-    const add = (level, code, row, detail) =>
-      findings.push({level, code, index: row.index, path: row.path, detail});
+    const add = addTo(findings);
     for (const [index, obj] of input.entries()) {
       const parentPath = rows[obj.parent]?.path || "";
       const key = parentPath + "/" + esc(obj.name);
@@ -38,6 +44,8 @@
       if (parts.has(row.type)) {
         row.anchored = !!obj.anchored;
         row.position = obj.position || null;
+        row.size = obj.size || null;
+        row.rotation = obj.rotation || null;
       }
       if (scripts.has(row.type)) {
         if (typeof obj.source === "string") sources.set(row, obj.source);
@@ -48,6 +56,39 @@
       for (const a of obj.assets || []) assets.push({...a, index, path});
     }
 
+    function endpoint(id, viaAttachment) {
+      let r = byId.get(id);
+      if (viaAttachment) {
+        if (!attachment(r)) return null;
+        while (attachment(r)) r = rows[r.parent];
+      }
+      if (r && parts.has(r.type)) return r.path;
+      return null;
+    }
+    for (const row of rows) {
+      if (!joints.has(row.type)) continue;
+      const obj = input[row.index], refs = obj.refs || {};
+      const keys = linkKeys(row.type);
+      row.link = keys.map(k => endpoint(refs[k] || refs[k + "Internal"], viaAttachments(row.type)));
+      row.enabled = !obj.disabled;
+    }
+    const {edges, components} = partGraph(rows, add);
+    components.forEach((g, i) => {
+      for (const m of g.members) rows[m].component = i;
+    });
+    findings.sort(bySeverity);
+    return {schema: 1, rows, edges, components, assets, findings,
+      totals: {instances: rows.length, parts: components.reduce((n,g) => n + g.members.length, 0),
+        links: edges.length, groups: components.length, scripts: rows.filter(r => r.script).length,
+        assetIds: new Set(assets.map(a => a.id)).size}};
+  }
+
+  // Build connectivity using only the selected model's parts and joints. Retain the
+  // original row indices so scoped findings still select the right place instance.
+  function partGraph(rows, add, prefix) {
+    const byPath = new Map(), edges = [];
+    for (const row of rows)
+      if (parts.has(row.type) && inScope(row.path, prefix)) byPath.set(row.path, row);
     // Union by size. Disabled or broken links must never join two components.
     const roots = rows.map(r => r.index), sizes = rows.map(() => 1);
     function root(i) {
@@ -61,37 +102,23 @@
       roots[b] = a;
       sizes[a] += sizes[b];
     }
-    function endpoint(id, viaAttachment) {
-      let r = byId.get(id);
-      if (viaAttachment) {
-        if (!attachment(r)) return;
-        while (attachment(r)) r = rows[r.parent];
-      }
-      if (r && parts.has(r.type)) return r;
-    }
     for (const row of rows) {
-      const obj = input[row.index], refs = obj.refs || {};
-      if (!joints.has(row.type)) continue;
-      const via = ["RigidConstraint", "AnimationConstraint"].includes(row.type);
-      const keys = via ? ["Attachment0", "Attachment1"] : ["Part0", "Part1"];
-      const ends = keys.map(k => endpoint(refs[k] || refs[k + "Internal"], via));
+      if (!row.link || !inScope(row.path, prefix)) continue;
+      const ends = row.link.map(path => byPath.get(path));
       const [a, b] = ends;
-      row.link = [a?.path || null, b?.path || null];
-      row.enabled = !obj.disabled;
       if (!a || !b) {
-        const missing = keys.filter((_, i) => !ends[i]).join(" and ");
-        add(obj.disabled ? "note" : "error", "BROKEN_LINK", row,
-          missing + " missing, ambiguous or outside this export. Check the joint in Studio.");
+        const missing = linkKeys(row.type).filter((_, i) => !ends[i]).join(" and ");
+        add(row.enabled ? "error" : "note", "BROKEN_LINK", row,
+          missing + " missing, ambiguous or outside the inspected model or place. Check the joint in Studio.");
       } else if (a === b) {
-        add(obj.disabled ? "note" : "error", "SELF_LINK", row, "Both ends point to the same part.");
-      } else if (!obj.disabled) {
+        add(row.enabled ? "error" : "note", "SELF_LINK", row, "Both ends point to the same part.");
+      } else if (row.enabled) {
         edges.push([a.index, b.index, row.index]);
         join(a.index, b.index);
       }
     }
     const groups = new Map();
-    for (const row of rows) {
-      if (!parts.has(row.type)) continue;
+    for (const row of byPath.values()) {
       const id = root(row.index);
       if (!groups.has(id)) groups.set(id, {members: [], anchors: []});
       const group = groups.get(id);
@@ -99,20 +126,16 @@
       if (row.anchored) group.anchors.push(row.index);
     }
     const components = [...groups.values()].sort((a,b) => b.members.length - a.members.length);
-    components.forEach((g, i) => {
-      for (const m of g.members) rows[m].component = i;
-      const rep = rows[g.members[0]];
-      if (g.anchors.length > 1)
-        add("review", "MULTIPLE_ANCHORS", rep, g.anchors.length + " anchors in one connected group. Check movement.");
+    for (const g of components) {
+      if (g.anchors.length > 1) {
+        // XML sibling order must not decide which anchor represents the finding.
+        const first = g.anchors.reduce((a,b) => rows[a].path < rows[b].path ? a : b);
+        add("review", "MULTIPLE_ANCHORS", rows[first], g.anchors.length + " anchors in one connected group. Check movement.");
+      }
       if (!g.anchors.length && g.members.length === 1 && components.length > 1)
-        add("review", "LOOSE_PART", rep, "Unanchored part with no supported enabled joint. Check if intentional.");
-    });
-    const priority = {error: 0, review: 1, note: 2};
-    findings.sort((a,b) => priority[a.level] - priority[b.level]);
-    return {schema: 1, rows, edges, components, assets, findings,
-      totals: {instances: rows.length, parts: components.reduce((n,g) => n + g.members.length, 0),
-        links: edges.length, groups: components.length, scripts: rows.filter(r => r.script).length,
-        assetIds: new Set(assets.map(a => a.id)).size}};
+        add("review", "LOOSE_PART", rows[g.members[0]], "Unanchored part with no supported enabled joint. Check if intentional.");
+    }
+    return {edges, components};
   }
 
   // Match a standalone export to a single direct child of Workspace.
@@ -127,9 +150,25 @@
     }
     return {before: find(after, before), after: find(before, after)};
   }
-  const inScope = (path, prefix) => !prefix || path === prefix || path?.startsWith(prefix+"/");
-  const localPath = (path, prefix) => prefix && inScope(path, prefix) ?
-    path.slice(prefix.lastIndexOf("/")) : path;
+  // Only strip the matched root's synthetic sibling suffix. Literal # is escaped.
+  const rootPath = prefix => prefix.slice(prefix.lastIndexOf("/")).replace(/#\d+$/, "");
+  function localPath(path, prefix) {
+    if (!prefix) return path;
+    return inScope(path, prefix) ? rootPath(prefix) + path.slice(prefix.length) : null;
+  }
+  function currentPath(path, scope) {
+    const prefix = scope.after;
+    return prefix ? prefix + path.slice(rootPath(prefix).length) : path;
+  }
+
+  const graphCodes = new Set(["LOOSE_PART", "MULTIPLE_ANCHORS", "BROKEN_LINK", "SELF_LINK"]);
+  function findingsIn(report, prefix) {
+    if (!prefix) return report.findings;
+    const findings = report.findings.filter(f => inScope(f.path, prefix) && !graphCodes.has(f.code) &&
+      !(f.path === prefix && f.code === "DUPLICATE_NAME"));
+    partGraph(report.rows, addTo(findings), prefix);
+    return findings.sort(bySeverity);
+  }
 
   // Match findings by what the user sees, independent of XML IDs and row order.
   // A change of severity or affected endpoint introduces a new finding.
@@ -138,10 +177,8 @@
       return JSON.stringify([localPath(f.path, prefix), f.code, f.level, f.detail]);
     }
     const previous = new Map(), added = [];
-    for (const f of before.findings)
-      if (inScope(f.path, scope.before)) previous.set(key(f, scope.before), f);
-    for (const f of after.findings) {
-      if (!inScope(f.path, scope.after)) continue;
+    for (const f of findingsIn(before, scope.before)) previous.set(key(f, scope.before), f);
+    for (const f of findingsIn(after, scope.after)) {
       if (!previous.delete(key(f, scope.after))) added.push(f);
     }
     // Resolved paths belong to the baseline. Their indices cannot select current rows.
@@ -150,15 +187,48 @@
     return {new: added, resolved};
   }
 
+  function rowDot(a,i,b,j) {
+    return a[i]*b[j] + a[i+1]*b[j+1] + a[i+2]*b[j+2];
+  }
+  function isRotation(m) {
+    if (!Array.isArray(m) || m.length !== 9 || !m.every(Number.isFinite)) return false;
+    for (let i=0; i<9; i+=3) {
+      for (let j=i; j<9; j+=3) {
+        if (!(Math.abs(rowDot(m,i,m,j) - (i===j ? 1 : 0)) < 1e-4)) return false;
+      }
+    }
+    // Exclude reflections, even though their rows are orthonormal.
+    return m[0]*(m[4]*m[8]-m[5]*m[7]) - m[1]*(m[3]*m[8]-m[5]*m[6]) +
+      m[2]*(m[3]*m[7]-m[4]*m[6]) > 0;
+  }
+  function rotationDegrees(a,b) {
+    if (!isRotation(a) || !isRotation(b)) return null;
+    // Relative rotation b * transpose(a). atan2 stays stable near 0 and 180 degrees.
+    const r = (i,j) => rowDot(b,3*i,a,3*j);
+    const sin2 = Math.hypot(r(2,1)-r(1,2), r(0,2)-r(2,0), r(1,0)-r(0,1));
+    const cos2 = r(0,0)+r(1,1)+r(2,2)-1;
+    return Math.atan2(sin2,cos2)*180/Math.PI;
+  }
+  function describeGeometry(key, before, after) {
+    if (key === "size") {
+      const dimensions = v => v ? v.join(" × ") + " studs" : "unavailable";
+      return "Size " + dimensions(before) + " → " + dimensions(after);
+    }
+    const angle = rotationDegrees(before,after);
+    if (angle === null) return "Rotation changed (missing or invalid matrix)";
+    return "Rotation " + (angle < 0.01 ? "<0.01" : +angle.toFixed(2)) + "°";
+  }
+
   function compare(before, after, scope = matchScope(before, after)) {
     function snapshot(report, prefix, sourceMap) {
       const catalog = new Map();
       const local = p => localPath(p, prefix);
       for (const row of report.rows) {
         if (!inScope(row.path, prefix)) continue;
-        const {type, anchored, position, script, link, enabled} = row;
+        const {type, anchored, position, size, rotation, script, link, enabled} = row;
         if (sources.has(row)) sourceMap.set(local(row.path), sources.get(row));
-        catalog.set(local(row.path), {type, anchored, position, script, link:link?.map(local), enabled, assets: []});
+        catalog.set(local(row.path), {type, anchored, position, size, rotation, script,
+          link:link?.map(local), enabled, assets: []});
       }
       for (const a of report.assets) {
         if (inScope(a.path, prefix))
@@ -175,16 +245,24 @@
       if (!old) changes.push({kind: "added", path, detail: entry.type});
       else {
         const edits = Object.keys(entry).filter(k => JSON.stringify(old[k]) !== JSON.stringify(entry[k]));
-        const details = edits.map(k => k + " " + JSON.stringify(old[k] ?? null) +
-          " → " + JSON.stringify(entry[k] ?? null));
+        const change = {kind: "changed", path};
+        const details = edits.map(k => {
+          const before = old[k] ?? null, after = entry[k] ?? null;
+          if (k === "rotation" || k === "size") {
+            change.geometry ??= {};
+            change.geometry[k] = {before, after};
+            return describeGeometry(k, before, after);
+          }
+          return k + " " + JSON.stringify(before) + " → " + JSON.stringify(after);
+        });
         if (oldSources.get(path) !== newSources.get(path))
           details.push("Source text or availability changed");
-        if (details.length) changes.push({kind: "changed", path, detail: details.join(" · ")});
+        if (details.length) changes.push({...change, detail: details.join(" · ")});
       }
     }
     for (const [path, entry] of left)
       if (!right.has(path)) changes.push({kind: "removed", path, detail: entry.type});
     return changes;
   }
-  scope.RigTrace = {analyze, compare, compareFindings, matchScope};
+  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees};
 })(typeof module === "object" ? module.exports : globalThis);

@@ -76,7 +76,12 @@ a:hover{text-decoration:underline}
 #toggle-demo{background:#213835;color:var(--mint);border-color:#39685d}
 #context .bar{margin-top:5px;color:var(--mint);flex-wrap:wrap}
 #context label{cursor:pointer;display:inline-flex;align-items:center;color:#e0e7f5;gap:5px}
-#new-only{accent-color:var(--mint);width:15px;height:15px;cursor:pointer}
+#context input{accent-color:var(--mint);width:15px;height:15px;cursor:pointer}
+#boxes{margin-top:7px;color:var(--dim);font-size:12px}
+#boxes span{margin-right:12px;color:var(--mint)}
+#boxes span:before{content:"";display:inline-block;width:19px;border-top:2px solid;vertical-align:middle;margin-right:5px}
+#boxes #old-box{color:var(--amber)}
+#boxes #old-box:before{border-top-style:dashed}
 @media(max-width:850px){.sub{display:none}.offline{display:none}#guide:not([hidden]){gap:9px;padding:12px 15px}}
 @media(max-width:560px){.source,.download span{display:none}.download{font-size:12px;padding:9px 7px}.download svg{margin-right:3px}.title{gap:5px}.title button,.title select{padding:5px}.title h2{font-size:15px}.bar.logo{gap:4px}header .bar{gap:5px}header svg{width:26px}}
 @media(max-width:360px){.download svg{display:none}.logo svg{width:21px}.logo{gap:3px}.title{flex-wrap:wrap}}
