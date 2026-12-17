@@ -14,7 +14,9 @@ const demo=parse(demoXML());
 check(demo.totals.parts===16,"part count");
 check(demo.totals.groups===2,"broken wrist");
 check(demo.assets[0].id==="123456","asset");
-check(compare(parse(demoXML(true)),demo).length===3,"demo baseline");
+const demoChanges=compare(parse(demoXML(true)),demo);
+check(demoChanges.length===4 && demoChanges.some(c=>c.path==="/Atlas/RightHand" &&
+  c.geometry?.size?.after[0]===1.6 && c.detail.includes("Rotation 90°")),"demo geometry and baseline");
 for (const xml of ["<bad>", "<roblox/>", "<roblox!binary", "<!DOCTYPE a><roblox/>",
   '<roblox><Item/></roblox>']) {
   let failed=false;
@@ -25,5 +27,18 @@ const sample=parse('<roblox><Item class="Script"><Properties><ProtectedString na
 check(!JSON.stringify(sample).includes("private_test"),"source leakage");
 check(sample.rows[0].script==="disabled","disabled flag");
 check(sample.rows[0].name==="<img>","escaped text");
+const part=props=>parse('<roblox><Item class="Part"><Properties>'+props+'</Properties></Item></roblox>').rows[0];
+const size='<Vector3 name="size"><X>1.5</X><Y>2</Y><Z>3</Z></Vector3>';
+const frame='<CoordinateFrame name="CFrame"><X>4</X><Y>5</Y><Z>6</Z>'+
+  '<R00>0</R00><R01>-1</R01><R02>0</R02><R10>1</R10><R11>0</R11><R12>0</R12>'+
+  '<R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>';
+check(JSON.stringify(part(size).size)==="[1.5,2,3]","lowercase size");
+check(JSON.stringify(part(size.replace("size","Size")).size)==="[1.5,2,3]","uppercase Size");
+check(JSON.stringify(part(frame).rotation)==="[0,-1,0,1,0,0,0,0,1]","row-major rotation");
+const absent=part("");
+check((absent.size??null)===null && (absent.rotation??null)===null,"missing geometry has no defaults");
+check((part(size.replace("1.5","bad")).size??null)===null,"reject malformed size");
+const partial=part(frame.replace("<R22>1</R22>",""));
+check((partial.rotation??null)===null && JSON.stringify(partial.position)==="[4,5,6]","incomplete rotation keeps position");
 out.textContent="PASS "+count;
 </script></html>
