@@ -12,9 +12,40 @@ const newOnly = el("input", "");
 newOnly.type = "checkbox";
 newOnly.id = "new-only";
 newOnly.onchange = filter;
+const geometryOnly = el("input", "");
+geometryOnly.type = "checkbox";
+geometryOnly.id = "geometry-only";
+geometryOnly.onchange = filter;
+let geometry = new Map();
 const pageSize = 100;
 const canvas = $("canvas"), ctx = canvas.getContext("2d");
 let zoom = 1, dx = 0, dy = 0, points = [], drag;
+
+// Project the eight corners of a box around the selected center. Both outlines
+// use this center so a translation cannot hide a change in size or rotation.
+function outline(center, size, rotation, scale, u, v, earlier) {
+  if (!center || !size || !size.every(n => n>0) ||
+      RigTrace.rotationDegrees(rotation, rotation) === null) return false;
+  const corners = [];
+  for (let i=0; i<8; i++) {
+    const offset = axis => size.reduce((sum,n,k) =>
+      sum + (i & (1<<k) ? 1 : -1)*n*rotation[3*axis+k], 0)*scale/2;
+    corners.push([center[0]+offset(u),center[1]-offset(v)]);
+  }
+  ctx.save();
+  ctx.strokeStyle = earlier ? "#ffc474" : "#65e8c1";
+  ctx.lineWidth = 2;
+  if (earlier) ctx.setLineDash([4,4]);
+  ctx.beginPath();
+  for (let i=0; i<8; i++) for (const bit of [1,2,4]) {
+    if (i & bit) continue;
+    ctx.moveTo(...corners[i]);
+    ctx.lineTo(...corners[i|bit]);
+  }
+  ctx.stroke();
+  ctx.restore();
+  return true;
+}
 
 function draw() {
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = devicePixelRatio;
@@ -24,6 +55,7 @@ function draw() {
   const [u,v] = [[0,1],[2,1],[0,2]][$("plane").selectedIndex];
   const parts = report.rows.filter(r => r.position);
   $("png").disabled = parts.length === 0;
+  $("boxes").hidden = true;
   points = [];
   if (!parts.length) {
     $("caption").textContent = "NO PART POSITIONS IN EXPORT";
@@ -62,6 +94,16 @@ function draw() {
     }
   }
   for (const r of parts) dot(r,false);
+  const current = report.rows[selected], change = geometry.get(selected);
+  if (change && points[selected]) {
+    const size = change.size ? change.size.before : current.size;
+    const rotation = change.rotation ? change.rotation.before : current.rotation;
+    const now = outline(points[selected],current.size,current.rotation,scale,u,v,false);
+    const then = outline(points[selected],size,rotation,scale,u,v,true);
+    $("boxes").hidden = !(now || then);
+    $("old-box").hidden = !then;
+    $("new-box").hidden = !now;
+  }
   if (points[selected]) dot(report.rows[selected],true);
   if (!$("guide").hidden) {
     const hand = parts.find(r => r.name === "RightHand");
@@ -72,7 +114,7 @@ function draw() {
       ctx.setLineDash([4,6]);ctx.strokeStyle="#ff8995";ctx.lineWidth=2;
       ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x,y);ctx.stroke();ctx.restore();
       ctx.fillStyle="#ff8995";ctx.font="bold 12px monospace";ctx.textAlign="center";
-      ctx.fillText("Part1 ?",Math.max(32,Math.min(w-32,x)),y+36);
+      ctx.fillText("Part1 ?",Math.max(32,Math.min(w-32,x)),Math.min(h-15,y+Math.max(38,scale*.8+16)));
     }
   }
   $("caption").textContent = parts.length + " POSITIONS · DRAG / SCROLL TO ZOOM";
@@ -114,7 +156,9 @@ function select(i) {
   if (r) {
     desc.push(r.type);
     if (r.component !== undefined) desc.push("Group " + (r.component+1),
-      r.anchored ? "Anchored" : "Unanchored", r.position?.map(x => +x.toFixed(3)).join(", "));
+      r.anchored ? "Anchored" : "Unanchored");
+    if (r.position) desc.push("Position " + r.position.map(x => +x.toFixed(3)).join(", "));
+    if (r.size) desc.push("Size " + r.size.join(" × ") + " studs");
     if (r.link) desc.push(r.enabled ? "Enabled" : "Disabled", r.link.map(p => p || "Unresolved").join(" ↔ "));
     if (r.script) desc.push(r.script);
   }
@@ -129,6 +173,7 @@ function showPage() {
     tab==="Changes" && !baseline ? "Choose an earlier export with Compare with…" :
     $("filter").value || $("level").value ? "No matches for this filter." :
     tab==="Findings" && newOnly.checked ? "No new findings since the earlier export." :
+    tab==="Changes" && geometryOnly.checked ? "No size or rotation changes." :
     tab==="Findings" ? "No findings from these checks." : "No " + tab.toLowerCase() + " found.", "empty"));
   for (const e of entries.slice(page*pageSize,(page+1)*pageSize)) {
     const row = el(e.index == null ? "div" : "button", "", "row");
@@ -144,7 +189,7 @@ function showPage() {
   list.scrollTop = 0;
   $("prev").disabled = page===0;
   $("next").disabled = (page+1)*pageSize>=entries.length;
-  $("count").textContent = entries.length+" results · Page "+(page+1)+" / "+Math.max(1,Math.ceil(entries.length/pageSize));
+  $("count").textContent = entries.length+(entries.length===1?" result":" results")+" · Page "+(page+1)+" / "+Math.max(1,Math.ceil(entries.length/pageSize));
 }
 function filter() {
   const q = $("filter").value.trim().toLowerCase(), level = $("level").value;
@@ -167,7 +212,8 @@ function filter() {
       for (const j of g.members) add("Group "+(i+1),report.rows[j],g.members.length+" parts · "+g.anchors.length+" anchors");
     } else add("Group "+(i+1),report.rows[g.members[0]],g.members.length+" parts · "+g.anchors.length+" anchors");
   });
-  if (tab==="Changes") for (const c of changes) add(c.kind,c,c.detail,c.kind);
+  if (tab==="Changes") for (const c of changes)
+    if (!geometryOnly.checked || c.geometry) add(c.kind,c,c.detail,c.kind);
   page=0;
   showPage();
 }
@@ -191,6 +237,10 @@ function switchTab(name) {
       label.prepend(newOnly);
       summary.append(label);
       if (scoped) $("context").append(" · Comparing only "+scoped);
+    } else {
+      const label = el("label"," Size or rotation ("+geometry.size+")");
+      label.prepend(geometryOnly);
+      summary.append(label);
     }
     $("context").append(summary);
   }
@@ -208,18 +258,19 @@ $("next").onclick = () => {page++;showPage();};
 function compare(old, name) {
   comparisonScope = RigTrace.matchScope(old, report);
   findingDelta = RigTrace.compareFindings(old, report, comparisonScope);
-  newOnly.checked = false;
-  const prefix = comparisonScope.after;
+  newOnly.checked = geometryOnly.checked = false;
   const lookup = new Map(report.rows.map(r => [r.path,r.index]));
   changes = RigTrace.compare(old, report, comparisonScope).map(c => ({...c,
-    index:lookup.get(prefix ? prefix.slice(0,prefix.lastIndexOf("/"))+c.path : c.path)}));
+    index:lookup.get(RigTrace.currentPath(c.path,comparisonScope))}));
+  geometry = new Map(changes.filter(c => c.geometry && c.index != null).map(c => [c.index,c.geometry]));
   baseline = name;
   switchTab("Changes");
+  draw();
 }
 function load(current,name,demo=false) {
   $("guide").hidden = !demo;
   report=current; baseline=null; changes=[]; comparisonScope=null;
-  findingDelta=null; newOnly.checked=false;
+  findingDelta=null; newOnly.checked=geometryOnly.checked=false; geometry.clear();
   $("status").textContent="";
   $("filename").textContent=name;
   $("source").textContent=demo?"DEMO MODEL":"LOCAL EXPORT";
@@ -238,8 +289,8 @@ function load(current,name,demo=false) {
 function demo(repaired=false) {
   revision++;
   $("lesson").textContent = repaired ? "The hand is connected again." : "Why is the right hand loose?";
-  $("hint").textContent = repaired ? "The wrist now points to RightHand. The extra script is gone. Check Changes for both edits." :
-    "Follow the dashed line to the missing Part1 reference. Switch versions to see what changed.";
+  $("hint").textContent = repaired ? "The wrist is connected and the extra script is gone. Open Changes to see the 90° turn and new size." :
+    "Follow the dashed line to the missing wrist joint. Compare the hand outlines, then switch versions.";
   $("toggle-demo").textContent = repaired ? "Show broken rig" : "Show repaired rig";
   $("toggle-demo").onclick = () => demo(!repaired);
   load(RigTrace.parse(demoXML(repaired)),repaired?"Atlas-clean.rbxmx":"Atlas.rbxmx",true);

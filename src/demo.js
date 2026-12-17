@@ -1,10 +1,19 @@
 // An original articulated mannequin, with a loose part and a broken wrist.
 function demoXML(fixed = false) {
-  const part = (name, x, y, z = 0) => '<Item class="Part" referent="' + name +
+  const part = (name, x, y, z = 0) => {
+    const hand = name.endsWith("Hand");
+    const turned = name === "RightHand" && !fixed;
+    const size = hand ? '<Vector3 name="size"><X>' + (turned ? 1.6 : 1.1) +
+      '</X><Y>0.6</Y><Z>0.4</Z></Vector3>' : '';
+    const rotation = turned ? [0,-1,0,1,0,0,0,0,1] : [1,0,0,0,1,0,0,0,1];
+    return '<Item class="Part" referent="' + name +
     '"><Properties><string name="Name">' + name + '</string><bool name="Anchored">' +
-    (name === "Root") + '</bool><CoordinateFrame name="CFrame"><X>' + x + '</X><Y>' +
-    y + '</Y><Z>' + z + '</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10>' +
-    '<R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame></Properties></Item>';
+    (name === "Root") + '</bool>' + size + '<CoordinateFrame name="CFrame"><X>' + x + '</X><Y>' +
+    y + '</Y><Z>' + z + '</Z>' + rotation.map((value,i) => {
+      const key = "R" + Math.floor(i/3) + i%3;
+      return "<"+key+">"+value+"</"+key+">";
+    }).join("") + '</CoordinateFrame></Properties></Item>';
+  };
   const joint = (a, b) => '<Item class="Motor6D"><Properties><string name="Name">' + b +
     'Joint</string><Ref name="Part0">' + a + '</Ref><Ref name="Part1">' +
     (!fixed && b === "RightHand" ? "null" : b) + '</Ref></Properties></Item>';
