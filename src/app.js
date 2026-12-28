@@ -8,6 +8,7 @@ function el(tag, text, cls = "") {
 }
 const tabs = ["Findings", "Instances", "Groups", "Scripts", "Assets", "Changes"];
 let report, selected, tab, baseline, changes, comparisonScope, findingDelta, page, entries, revision = 0;
+let pendingImport, comparisonRevision = 0;
 const newOnly = el("input", "");
 newOnly.type = "checkbox";
 newOnly.id = "new-only";
@@ -23,9 +24,16 @@ let zoom = 1, dx = 0, dy = 0, points = [], drag;
 
 // Project the eight corners of a box around the selected center. Both outlines
 // use this center so a translation cannot hide a change in size or rotation.
-function outline(center, size, rotation, scale, u, v, earlier) {
-  if (!center || !size || !size.every(n => n>0) ||
-      RigTrace.rotationDegrees(rotation, rotation) === null) return false;
+function box(size, rotation) {
+  if (!size || !size.every(n => n>0) ||
+      RigTrace.rotationDegrees(rotation, rotation) === null) return null;
+  const half = [0,1,2].map(axis => size.reduce((sum,n,k) =>
+    sum + n/2 * Math.abs(rotation[3*axis+k]), 0));
+  return {size,rotation,half};
+}
+function outline(center, bounds, scale, u, v, earlier) {
+  if (!center || !bounds) return false;
+  const {size,rotation} = bounds;
   const corners = [];
   for (let i=0; i<8; i++) {
     const offset = axis => size.reduce((sum,n,k) =>
@@ -62,9 +70,14 @@ function draw() {
     return;
   }
   let x0=Infinity, x1=-Infinity, y0=Infinity, y1=-Infinity;
-  for (const {position:p} of parts) {
-    x0 = Math.min(x0,p[u]); x1 = Math.max(x1,p[u]);
-    y0 = Math.min(y0,p[v]); y1 = Math.max(y1,p[v]);
+  // Fit both projected boxes, including rotations. Keep this frame stable
+  // when moving the selection from one changed part to another.
+  for (const {position:p,index} of parts) {
+    const pair = geometry.get(index);
+    const rx = Math.max(pair?.now?.half[u] || 0, pair?.then?.half[u] || 0);
+    const ry = Math.max(pair?.now?.half[v] || 0, pair?.then?.half[v] || 0);
+    x0 = Math.min(x0,p[u]-rx); x1 = Math.max(x1,p[u]+rx);
+    y0 = Math.min(y0,p[v]-ry); y1 = Math.max(y1,p[v]+ry);
   }
   const scale = zoom * Math.min((w-74)/(x1-x0 || 1), (h-78)/(y1-y0 || 1));
   for (const r of parts) points[r.index] = [
@@ -94,12 +107,10 @@ function draw() {
     }
   }
   for (const r of parts) dot(r,false);
-  const current = report.rows[selected], change = geometry.get(selected);
+  const change = geometry.get(selected);
   if (change && points[selected]) {
-    const size = change.size ? change.size.before : current.size;
-    const rotation = change.rotation ? change.rotation.before : current.rotation;
-    const now = outline(points[selected],current.size,current.rotation,scale,u,v,false);
-    const then = outline(points[selected],size,rotation,scale,u,v,true);
+    const now = outline(points[selected],change.now,scale,u,v,false);
+    const then = outline(points[selected],change.then,scale,u,v,true);
     $("boxes").hidden = !(now || then);
     $("old-box").hidden = !then;
     $("new-box").hidden = !now;
@@ -262,7 +273,16 @@ function compare(old, name) {
   const lookup = new Map(report.rows.map(r => [r.path,r.index]));
   changes = RigTrace.compare(old, report, comparisonScope).map(c => ({...c,
     index:lookup.get(RigTrace.currentPath(c.path,comparisonScope))}));
-  geometry = new Map(changes.filter(c => c.geometry && c.index != null).map(c => [c.index,c.geometry]));
+  geometry = new Map();
+  for (const {index,geometry:delta} of changes) {
+    if (!delta || index == null) continue;
+    const current = report.rows[index];
+    geometry.set(index, {
+      now:box(current.size,current.rotation),
+      then:box(delta.size ? delta.size.before : current.size,
+        delta.rotation ? delta.rotation.before : current.rotation)
+    });
+  }
   baseline = name;
   switchTab("Changes");
   draw();
@@ -288,6 +308,7 @@ function load(current,name,demo=false) {
 }
 function demo(repaired=false) {
   revision++;
+  pendingImport = null;
   $("lesson").textContent = repaired ? "The hand is connected again." : "Why is the right hand loose?";
   $("hint").textContent = repaired ? "The wrist is connected and the extra script is gone. Open Changes to see the 90° turn and new size." :
     "Follow the dashed line to the missing wrist joint. Compare the hand outlines, then switch versions.";
@@ -298,18 +319,41 @@ function demo(repaired=false) {
   switchTab("Findings");
   select(report.rows.find(r => r.name === "RightHand").index);
 }
+async function readCurrent(file,ticket) {
+  try {
+    const data = await RigTrace.read(file);
+    if (revision !== ticket) return false;
+    load(data,file.name);
+    return true;
+  } catch (e) {
+    if (revision===ticket) $("status").textContent=file.name+" · "+e.message+" Previous report retained.";
+    return false;
+  }
+}
 async function openFile(file,asBaseline=false) {
   if (!file) return;
-  const ticket = ++revision;
+  $("status").textContent="Reading export…";
+  if (!asBaseline) {
+    const ticket = ++revision;
+    pendingImport = readCurrent(file,ticket);
+    await pendingImport;
+    if (revision===ticket) pendingImport = null;
+    return;
+  }
+  // A comparison belongs to the current import, even while that file is
+  // still being read. Never fall back to an older model if the import fails.
+  const ticket = revision, request = ++comparisonRevision;
+  const active = () => revision===ticket && comparisonRevision===request;
+  if (pendingImport && !(await pendingImport)) return;
+  if (!active()) return;
   $("status").textContent="Reading export…";
   try {
     const data = await RigTrace.read(file);
-    if (revision !== ticket) return;
+    if (!active()) return;
+    compare(data,file.name);
     $("status").textContent="";
-    if (asBaseline) compare(data,file.name);
-    else load(data,file.name);
   } catch (e) {
-    if (revision===ticket) $("status").textContent=file.name+" · "+e.message+" Previous report retained.";
+    if (active()) $("status").textContent=file.name+" · "+e.message+" Previous report retained.";
   }
 }
 $("demo").onclick=()=>demo();

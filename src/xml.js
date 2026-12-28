@@ -24,14 +24,27 @@
       obj.size = numbers(fields, axes);
     }
   }
+  // Scan once before DOMParser. DTD-like text in code samples, comments
+  // and processing instructions is inert. Skip to each literal terminator.
+  function checkDeclarations(xml) {
+    const markers = /<!--|<!\[CDATA\[|<\?|<!(?:DOCTYPE|ENTITY)/gi;
+    for (let match; (match = markers.exec(xml));) {
+      const end = match[0] === "<!--" ? "-->" : match[0] === "<![CDATA[" ? "]]>" :
+        match[0] === "<?" ? "?>" : null;
+      if (!end) throw Error("DTD and entity declarations are unsupported.");
+      const close = xml.indexOf(end, markers.lastIndex);
+      if (close < 0) throw Error("Unclosed XML comment, CDATA section or processing instruction.");
+      markers.lastIndex = close + end.length;
+    }
+  }
   function parse(xml) {
     if (xml.length > MAX) throw Error("File exceeds 32 MiB.");
-    if (xml.includes("\0") || /<roblox!/.test(xml.slice(0, 64)))
+    if (xml.includes("\0") || xml.slice(0, 64).trimStart().startsWith("<roblox!"))
       throw Error("Binary input. Export .rbxmx or .rbxlx as XML from Studio.");
-    if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error("DTD and entity declarations are unsupported.");
+    checkDeclarations(xml);
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     const root = doc.documentElement;
-    if (root.tagName !== "roblox" || doc.querySelector("parsererror"))
+    if (root.tagName !== "roblox" || doc.doctype || doc.querySelector("parsererror"))
       throw Error("Expected well-formed Roblox XML (.rbxmx or .rbxlx).");
     const records = [];
     function walk(node, parent, depth) {
@@ -52,9 +65,12 @@
           }
           if (key === "Name") obj.name = p.textContent;
           if (p.tagName === "Ref") obj.refs[key] = p.textContent.trim();
-          if (key === "Anchored") obj.anchored = p.textContent.trim() === "true";
-          if ((key === "Disabled" && p.textContent.trim() === "true") ||
-              (key === "Enabled" && p.textContent.trim() === "false")) obj.disabled = true;
+          if (key === "Anchored" || key === "Disabled" || key === "Enabled") {
+            const value = p.textContent.trim().toLowerCase();
+            if (key === "Anchored") obj.anchored = value === "true";
+            if ((key === "Disabled" && value === "true") ||
+                (key === "Enabled" && value === "false")) obj.disabled = true;
+          }
           if (key === "CFrame") readGeometry(p, obj, true);
           if (p.tagName === "Vector3" && (key === "size" || key === "Size"))
             readGeometry(p, obj, false);
