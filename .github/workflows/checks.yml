@@ -15,9 +15,12 @@ jobs:
       - name: Run browser parser tests and load the standalone app
         run: |
           google-chrome --headless --disable-gpu --dump-dom "file://$PWD/tests/browser.html" > "$RUNNER_TEMP/tests.html"
-          grep -q '<pre id="out">PASS 18</pre>' "$RUNNER_TEMP/tests.html"
+          grep -q '<pre id="out">PASS 55</pre>' "$RUNNER_TEMP/tests.html"
           google-chrome --headless --disable-gpu --dump-dom "file://$PWD/dist/RigTrace.html" > "$RUNNER_TEMP/demo.html"
           grep -q '<h1 id="filename">Atlas.rbxmx</h1>' "$RUNNER_TEMP/demo.html"
+          node tests/portable.cjs
+          google-chrome --headless --disable-gpu --window-size=1366,840 --dump-dom "file://$PWD/dist/portable-test.html" > "$RUNNER_TEMP/portable.html"
+          grep -q '<body data-test="pass">' "$RUNNER_TEMP/portable.html"
       - uses: actions/upload-artifact@v4
         with:
           name: RigTrace
