@@ -37,6 +37,10 @@ Scroll to zoom around the pointer, drag to pan, switch between front, side and t
 
 ## Comparing versions
 
+You can select the earlier file while the current model is still loading. RigTrace waits for that import to finish. A failed import cancels the queued comparison and keeps the previous report. Opening a different model or loading Atlas cancels outstanding comparisons.
+
+Use **Fit** before saving a PNG to frame the part centers and both outlines of changed parts. The frame stays still as you switch between parts. Zoom in to inspect small changes in a large place.
+
 Under **Findings**, choose **New only** to show findings introduced since the earlier export. The counters and JSON field `findingDelta` track new and resolved findings by path, code, severity and message. A changed severity counts as a resolution and a new finding. Resolved means a finding no longer matches, which can also happen when a part is renamed or removed.
 
 Use **PNG** to save the current projection, selection and zoom without instance paths or source text. Review the image before posting it. Geometry can identify a private project.
@@ -66,6 +70,6 @@ node --test tests/core.test.cjs
 node tools/build.cjs
 ```
 
-Open `tests/browser.html` for the XML parser checks. The build writes `dist/RigTrace.html`. The GitHub Actions workflow runs tests, loads the portable demo and attaches the single-file build. For a static site, serve the repository root with its src directory intact.
+Open `tests/browser.html` for the XML parser checks. The build writes `dist/RigTrace.html`. After building, run `node tests/portable.cjs` to create a separate `dist/portable-test.html` that exercises queued imports, box outlines, PNG generation and demo cancellation. GitHub Actions checks the test page in Chrome and attaches only the standalone app. For a static site, serve the repository root with its src directory intact.
 
 This independent project is unaffiliated with Roblox.

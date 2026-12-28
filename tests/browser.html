@@ -28,6 +28,43 @@ check(!JSON.stringify(sample).includes("private_test"),"source leakage");
 check(sample.rows[0].script==="disabled","disabled flag");
 check(sample.rows[0].name==="<img>","escaped text");
 const part=props=>parse('<roblox><Item class="Part"><Properties>'+props+'</Properties></Item></roblox>').rows[0];
+const script=props=>parse('<roblox><Item class="Script"><Properties>'+props+'</Properties></Item></roblox>').rows[0];
+const flag=(name,value)=>'<bool name="'+name+'">\n '+value+' \t</bool>';
+for (const value of ["true","True","TRUE","tRuE","false","False","FALSE","fAlSe"]) {
+  const truth=value.toLowerCase()==="true";
+  check(part(flag("Anchored",value)).anchored===truth,"Anchored "+value);
+  check(script(flag("Disabled",value)).script===(truth?"disabled":"enabled"),"Disabled "+value);
+  check(script(flag("Enabled",value)).script===(truth?"enabled":"disabled"),"Enabled "+value);
+}
+const inert='<!DOCTYPE html> <!ENTITY html "sample"> private_marker';
+const code=script('<ProtectedString name="Source"><![CDATA[local html = [=['+inert+
+  ']=] ]]></ProtectedString>'+flag("Disabled","True"));
+check(code.script==="disabled" && !JSON.stringify(code).includes("private_marker"),"inert declarations in source");
+const valid='<roblox><Item class="Part"/></roblox>';
+check(parse('<!-- <roblox! '+inert+' -->'+valid).totals.parts===1,"inert declarations in comment");
+check(parse('<?sample <!-- '+inert+' ?>'+valid).totals.parts===1,"inert declarations in instruction");
+check(parse("<!--x-->".repeat(4096)+valid).totals.parts===1,"sequential comments");
+
+// No real declaration may reach the XML parser, even after skipped text.
+const originalParser=globalThis.DOMParser;
+let calls=0;
+try {
+  globalThis.DOMParser=class { constructor(){ calls++; } };
+  for (const prefix of ["<!DOCTYPE roblox>","<!ENTITY sample 'text'>",
+    "<!-- <!ENTITY example> --><!DOCTYPE roblox>","<?example ?> <!doctype roblox>",
+    "<![CDATA[<!DOCTYPE html>]]><!ENTITY sample 'x'>","<!--x-->".repeat(4096)+"<!DOCTYPE roblox>"]) {
+    let message="";
+    try {parse(prefix+valid);} catch (e) {message=e.message;}
+    check(message.includes("DTD") && calls===0,"declaration reached the browser parser");
+  }
+  for (const prefix of ["<!--","<![CDATA[","<?unclosed"]) {
+    let message="";
+    try {parse(prefix+valid);} catch (e) {message=e.message;}
+    check(message.includes("Unclosed") && calls===0,"unclosed section reached the browser parser");
+  }
+} finally {
+  globalThis.DOMParser=originalParser;
+}
 const size='<Vector3 name="size"><X>1.5</X><Y>2</Y><Z>3</Z></Vector3>';
 const frame='<CoordinateFrame name="CFrame"><X>4</X><Y>5</Y><Z>6</Z>'+
   '<R00>0</R00><R01>-1</R01><R02>0</R02><R10>1</R10><R11>0</R11><R12>0</R12>'+
