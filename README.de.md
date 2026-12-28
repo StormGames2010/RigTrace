@@ -21,6 +21,10 @@ Ziehe anschließend einen XML-Export aus Roblox Studio in das Fenster. Nutze `.r
 | Assets | Suche nach erkannten Asset-IDs. Zugriffsrechte prüfst du in Studio. |
 | Changes | Öffne zuerst die neuere Version und wähle über **Compare with…** die ältere. |
 
+Du kannst die ältere Datei schon auswählen, während RigTrace die neuere noch lädt. Schlägt das Laden fehl, bleibt der letzte Bericht erhalten und der vorgemerkte Vergleich entfällt. Wenn du ein anderes Modell oder die Demo öffnest, bricht RigTrace ausstehende Vergleiche ab.
+
+Klicke vor dem PNG-Export auf **Fit**, um die Mittelpunkte und beide Umrisse geänderter Teile ins Bild zu holen. Beim Auswählen eines anderen Teils bleibt der Ausschnitt gleich. Für kleine Änderungen in großen Places kannst du anschließend heranzoomen.
+
 Beim Vergleich eines Einzelmodells mit einem Place sucht RigTrace ein gleichnamiges, eindeutiges Modell direkt unter Workspace. Der Vergleich und **New only** prüfen dann nur die Verbindungen innerhalb dieses Modells. Verweise nach außen können dort als fehlend erscheinen. Der Hauptbericht zeigt weiterhin die ganze aktuelle Datei. Verschobene oder umbenannte Objekte erscheinen als entfernt und hinzugefügt.
 
 Wähle im reparierten Beispiel **Changes** und aktiviere **Size or rotation**. Klicke auf **RightHand**. Die Hand ist um 90° gedreht und schmaler geworden. Die gestrichelte gelbe Box zeigt die früheren Maße, die durchgezogene grüne die aktuellen. Beide liegen zum Vergleich am heutigen Mittelpunkt. Die Boxen zeigen die Abmessungen des Teils, auch bei komplexen Meshes. Bei fehlenden Maßen oder ungültiger Ausrichtung entfällt die jeweilige Box.

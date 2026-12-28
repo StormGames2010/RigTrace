@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Wait for a pending model import before comparing an earlier file. Cancel the comparison when the import fails or a different model takes its place.
+- Fit the earlier and current outlines inside the map, including single-part changes and rotated boxes. PNG exports use the same view.
+- Accept declaration-like text inside XML comments, processing instructions and CDATA while continuing to reject real DTDs.
+- Read mixed-case values for Anchored, Disabled and Enabled consistently.
+
 ## 0.3.0
 
 - Detect changes in part size and CFrame rotation even when the part stays in place. Inspect dimensions in studs and export both fields in JSON.
