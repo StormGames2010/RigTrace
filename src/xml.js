@@ -86,11 +86,14 @@
     if (!records.length) throw Error("This export contains no instances.");
     return analyze(records);
   }
-  async function read(file) {
-    if (file.size > MAX) throw Error("File exceeds 32 MiB.");
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  // Detect the format from the content, not from the file name.
+  function parseBytes(bytes) {
     if (isBinary(bytes)) return analyze(decode(bytes));
     return parse(new TextDecoder().decode(bytes));
   }
-  Object.assign(globalThis.RigTrace, {parse, read});
+  async function read(file) {
+    if (file.size > MAX) throw Error("File exceeds 32 MiB.");
+    return parseBytes(new Uint8Array(await file.arrayBuffer()));
+  }
+  Object.assign(globalThis.RigTrace, {parse, parseBytes, read});
 })(globalThis.RigTrace);
