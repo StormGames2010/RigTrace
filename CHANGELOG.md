@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Open binary models and places (.rbxm and .rbxl) with LZ4 or Zstandard compression. Decoding runs locally without dependencies.
+- Compare binary files with XML exports. Coordinates are rounded to the shortest number that names the same 32-bit float, so the format alone causes no changes.
+- Match asset properties that newer Studio versions renamed, such as MeshId and MeshContent, instead of reporting a change.
+- Document that the enabled state of a WeldConstraint cannot be read from saved files.
+
 ## 0.3.1
 
 - Wait for a pending model import before comparing an earlier file. Cancel the comparison when the import fails or a different model takes its place.

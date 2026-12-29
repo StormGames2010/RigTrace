@@ -14,6 +14,35 @@
   const inScope = (path, prefix) => !prefix || path === prefix || path?.startsWith(prefix+"/");
   const viaAttachments = type => type === "RigidConstraint" || type === "AnimationConstraint";
   const linkKeys = type => viaAttachments(type) ? ["Attachment0", "Attachment1"] : ["Part0", "Part1"];
+  // Recognize numeric asset IDs in rbxassetid and Roblox URLs.
+  function assetId(text) {
+    return text.trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:[\w.-]+\.)?roblox\.com\/[^?#]*\?(?:[^#]*&)?id=)(\d+)(?:[&#].*)?$/i)?.[1];
+  }
+  // Newer Studio versions renamed most asset properties, such as MeshId to
+  // MeshContent. Match old and new names without changing what a report shows.
+  const renamed = {Sound: "Audio", Asset: "Audio", "": "Audio", Graphic: "Texture",
+    SkyboxBk: "SkyboxBack", SkyboxDn: "SkyboxDown", SkyboxFt: "SkyboxFront",
+    SkyboxLf: "SkyboxLeft", SkyboxRt: "SkyboxRight", HSRAsset: "HSR",
+    TemporaryReference: "TemporaryReferenceMesh"};
+  function assetKey({property, id}) {
+    const name = property.replace(/(?:Content|I[dD])$/, "");
+    return (Object.hasOwn(renamed, name) ? renamed[name] : name) + "=" + id;
+  }
+  // Studio stores geometry in 32-bit floats and rounds it differently in XML and
+  // binary files. Keep the shortest decimal number that names the same float.
+  function shortest(value) {
+    const single = Math.fround(value);
+    if (Number.isInteger(single)) return single || 0;
+    for (let digits = 6; digits < 9; digits++) {
+      const text = +single.toPrecision(digits);
+      if (Math.fround(text) === single) return text;
+    }
+    return +single.toPrecision(9);
+  }
+  function geometry(values) {
+    const result = values?.map(shortest);
+    return result?.every(Number.isFinite) ? result : null;
+  }
   const priority = {error: 0, review: 1, note: 2};
   const bySeverity = (a,b) => priority[a.level] - priority[b.level];
   const addTo = findings => (level, code, row, detail) =>
@@ -43,9 +72,9 @@
       }
       if (parts.has(row.type)) {
         row.anchored = !!obj.anchored;
-        row.position = obj.position || null;
-        row.size = obj.size || null;
-        row.rotation = obj.rotation || null;
+        row.position = geometry(obj.position);
+        row.size = geometry(obj.size);
+        row.rotation = geometry(obj.rotation);
       }
       if (scripts.has(row.type)) {
         if (typeof obj.source === "string") sources.set(row, obj.source);
@@ -220,6 +249,7 @@
   }
 
   function compare(before, after, scope = matchScope(before, after)) {
+    const labels = new Map(); // Original asset names, by catalog entry.
     function snapshot(report, prefix, sourceMap) {
       const catalog = new Map();
       const local = p => localPath(p, prefix);
@@ -231,10 +261,14 @@
           link:link?.map(local), enabled, assets: []});
       }
       for (const a of report.assets) {
-        if (inScope(a.path, prefix))
-          catalog.get(local(a.path))?.assets.push(a.property + "=" + a.id);
+        if (!inScope(a.path, prefix)) continue;
+        const entry = catalog.get(local(a.path));
+        if (!labels.has(entry)) labels.set(entry, []);
+        labels.get(entry).push(a.property + "=" + a.id);
+        entry.assets.push(assetKey(a));
       }
-      for (const entry of catalog.values()) entry.assets.sort();
+      // A file can store the same asset under both its old and new name.
+      for (const entry of catalog.values()) entry.assets = [...new Set(entry.assets)].sort();
       return catalog;
     }
     const oldSources = new Map(), newSources = new Map();
@@ -247,6 +281,10 @@
         const edits = Object.keys(entry).filter(k => JSON.stringify(old[k]) !== JSON.stringify(entry[k]));
         const change = {kind: "changed", path};
         const details = edits.map(k => {
+          if (k === "assets") {
+            const names = e => JSON.stringify((labels.get(e) || []).sort());
+            return "assets " + names(old) + " → " + names(entry);
+          }
           const before = old[k] ?? null, after = entry[k] ?? null;
           if (k === "rotation" || k === "size") {
             change.geometry ??= {};
@@ -264,5 +302,5 @@
       if (!right.has(path)) changes.push({kind: "removed", path, detail: entry.type});
     return changes;
   }
-  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees};
+  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees, assetId};
 })(typeof module === "object" ? module.exports : globalThis);

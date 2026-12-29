@@ -1,7 +1,7 @@
 /* Parse XML as data only. Do not mount model nodes in the document. */
 (function (api) {
   "use strict";
-  const {analyze} = api;
+  const {analyze, assetId, decode, isBinary} = api;
   const MAX = 32 * 1024 * 1024;
   const axes = ["X", "Y", "Z"];
   const matrix = ["R00", "R01", "R02", "R10", "R11", "R12", "R20", "R21", "R22"];
@@ -39,13 +39,12 @@
   }
   function parse(xml) {
     if (xml.length > MAX) throw Error("File exceeds 32 MiB.");
-    if (xml.includes("\0") || xml.slice(0, 64).trimStart().startsWith("<roblox!"))
-      throw Error("Binary input. Export .rbxmx or .rbxlx as XML from Studio.");
+    if (xml.includes("\0")) throw Error("Expected UTF-8 Roblox XML or a Roblox binary file.");
     checkDeclarations(xml);
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     const root = doc.documentElement;
     if (root.tagName !== "roblox" || doc.doctype || doc.querySelector("parsererror"))
-      throw Error("Expected well-formed Roblox XML (.rbxmx or .rbxlx).");
+      throw Error("Expected well-formed Roblox XML (.rbxmx, .rbxlx) or a Roblox binary file (.rbxm, .rbxl).");
     const records = [];
     function walk(node, parent, depth) {
       if (depth > 128 || records.length >= 50000) throw Error("Limit of 50,000 instances or 128 levels exceeded.");
@@ -75,8 +74,8 @@
           if (p.tagName === "Vector3" && (key === "size" || key === "Size"))
             readGeometry(p, obj, false);
           if (["Content", "ContentId", "string"].includes(p.tagName) && key !== "Name") {
-            const match = p.textContent.trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:[\w.-]+\.)?roblox\.com\/[^?#]*\?(?:[^#]*&)?id=)(\d+)(?:[&#].*)?$/i);
-            if (match) obj.assets.push({property: key, id: match[1]});
+            const id = assetId(p.textContent);
+            if (id) obj.assets.push({property: key, id});
           }
         }
       }
@@ -89,7 +88,9 @@
   }
   async function read(file) {
     if (file.size > MAX) throw Error("File exceeds 32 MiB.");
-    return parse(await file.text());
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (isBinary(bytes)) return analyze(decode(bytes));
+    return parse(new TextDecoder().decode(bytes));
   }
   Object.assign(globalThis.RigTrace, {parse, read});
 })(globalThis.RigTrace);

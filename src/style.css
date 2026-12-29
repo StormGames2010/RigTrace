@@ -62,7 +62,7 @@ nav button[aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
 .pager{border-top:1px solid var(--line)}
 .empty{padding:35px;text-align:center;color:var(--dim)}
 footer{text-align:center;padding:24px}
-body.drop:after{position:fixed;inset:10px;content:"Open XML export";display:grid;place-items:center;background:#101821ee;border:3px dashed var(--mint);font-size:24px;pointer-events:none}
+body.drop:after{position:fixed;inset:10px;content:"Open model or place";display:grid;place-items:center;background:#101821ee;border:3px dashed var(--mint);font-size:24px;pointer-events:none}
 a{color:var(--mint);text-decoration:none}
 a:hover{text-decoration:underline}
 .source{margin-right:12px;color:#e0e7f5}

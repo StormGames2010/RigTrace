@@ -10,12 +10,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test tests/core.test.cjs
+      - run: node --test tests/core.test.cjs tests/binary.test.cjs
       - run: node tools/build.cjs
       - name: Run browser parser tests and load the standalone app
         run: |
           google-chrome --headless --disable-gpu --dump-dom "file://$PWD/tests/browser.html" > "$RUNNER_TEMP/tests.html"
-          grep -q '<pre id="out">PASS 55</pre>' "$RUNNER_TEMP/tests.html"
+          grep -q '<pre id="out">PASS 61</pre>' "$RUNNER_TEMP/tests.html"
           google-chrome --headless --disable-gpu --dump-dom "file://$PWD/dist/RigTrace.html" > "$RUNNER_TEMP/demo.html"
           grep -q '<h1 id="filename">Atlas.rbxmx</h1>' "$RUNNER_TEMP/demo.html"
           node tests/portable.cjs
