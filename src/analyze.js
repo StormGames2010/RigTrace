@@ -6,6 +6,9 @@
     "SkateboardPlatform FlagStand").split(" "));
   const joints = new Set(["Motor6D", "Motor", "Weld", "ManualWeld", "WeldConstraint",
     "Snap", "Glue", "RigidConstraint", "AnimationConstraint"]);
+  // These hold two parts together but let them move. They never form a group.
+  const moving = new Set(["HingeConstraint", "PrismaticConstraint", "CylindricalConstraint",
+    "BallSocketConstraint", "UniversalConstraint", "RopeConstraint", "RodConstraint", "SpringConstraint"]);
   const scripts = new Set(["Script", "LocalScript", "ModuleScript"]);
   // Keep source text out of serializable reports and change descriptions.
   const sources = new WeakMap();
@@ -95,8 +98,12 @@
       return null;
     }
     for (const row of rows) {
-      if (!joints.has(row.type)) continue;
       const obj = input[row.index], refs = obj.refs || {};
+      if (moving.has(row.type)) {
+        row.constraint = ["Attachment0", "Attachment1"].map(k => endpoint(refs[k], true));
+        row.enabled = !obj.disabled;
+      }
+      if (!joints.has(row.type)) continue;
       const keys = linkKeys(row.type);
       row.link = keys.map(k => endpoint(refs[k] || refs[k + "Internal"], viaAttachments(row.type)));
       row.enabled = !obj.disabled;
@@ -146,6 +153,16 @@
         join(a.index, b.index);
       }
     }
+    const held = new Map();
+    for (const row of rows) {
+      if (!row.constraint || !row.enabled || !inScope(row.path, prefix)) continue;
+      const [a, b] = row.constraint.map(path => byPath.get(path));
+      if (!a || !b || a === b) continue;
+      for (const part of [a, b]) {
+        if (!held.has(part.index)) held.set(part.index, new Set());
+        held.get(part.index).add(row.type);
+      }
+    }
     const groups = new Map();
     for (const row of byPath.values()) {
       const id = root(row.index);
@@ -161,8 +178,12 @@
         const first = g.anchors.reduce((a,b) => rows[a].path < rows[b].path ? a : b);
         add("review", "MULTIPLE_ANCHORS", rows[first], g.anchors.length + " anchors in one connected group. Check movement.");
       }
-      if (!g.anchors.length && g.members.length === 1 && components.length > 1)
-        add("review", "LOOSE_PART", rows[g.members[0]], "Unanchored part with no supported enabled joint. Check if intentional.");
+      if (!g.anchors.length && g.members.length === 1 && components.length > 1) {
+        const by = held.get(g.members[0]);
+        if (by) add("note", "LOOSE_PART", rows[g.members[0]],
+          "No rigid joint. Held by " + [...by].sort().join(" and ") + ". Check movement.");
+        else add("review", "LOOSE_PART", rows[g.members[0]], "Unanchored part with no supported enabled joint. Check if intentional.");
+      }
     }
     return {edges, components};
   }
@@ -255,10 +276,10 @@
       const local = p => localPath(p, prefix);
       for (const row of report.rows) {
         if (!inScope(row.path, prefix)) continue;
-        const {type, anchored, position, size, rotation, script, link, enabled} = row;
+        const {type, anchored, position, size, rotation, script, link, constraint, enabled} = row;
         if (sources.has(row)) sourceMap.set(local(row.path), sources.get(row));
         catalog.set(local(row.path), {type, anchored, position, size, rotation, script,
-          link:link?.map(local), enabled, assets: []});
+          link:link?.map(local), constraint:constraint?.map(local), enabled, assets: []});
       }
       for (const a of report.assets) {
         if (!inScope(a.path, prefix)) continue;

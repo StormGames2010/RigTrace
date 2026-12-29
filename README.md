@@ -27,7 +27,7 @@ Scroll to zoom around the pointer, drag to pan, switch between front, side and t
 | SELF_LINK | Check whether both ends resolve to the same part. |
 | DUPLICATE_ID | Re-export the model with unique referents. Ambiguous references are excluded. |
 | MULTIPLE_ANCHORS | Inspect movement in the connected group. Multiple anchors can be intentional. |
-| LOOSE_PART | Check the isolated unanchored part for a missing joint or a constraint outside the supported set. |
+| LOOSE_PART | Check the isolated unanchored part for a missing joint. It is only a note when an enabled hinge, prismatic, cylindrical, ball socket, universal, rope, rod or spring constraint holds the part. |
 | SCRIPT | Review the script in context. This includes nested scripts, disabled scripts and modules. |
 | DUPLICATE_NAME | Inspect name-based lookups. Siblings with identical names are legal. |
 
