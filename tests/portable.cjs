@@ -9,6 +9,33 @@ const source = fs.readFileSync(path.join(dist, "RigTrace.html"), "utf8");
 async function exercise() {
   const byId = id => document.getElementById(id);
   const check = (condition, label) => { if (!condition) throw Error(label); };
+  const model = props => RigTrace.parse('<roblox><Item class="Sound"><Properties>' +
+    props + '</Properties></Item></roblox>');
+  const asset = value => model('<Content name="SoundId"><url>' +
+    value.replaceAll("&","&amp;") + '</url></Content>');
+  const canonical = asset("rbxassetid://42&version=2");
+  check(!RigTrace.compare(canonical,asset("rbxassetid://00042&version=02")).length,"normalized asset");
+  const next = asset("https://assetdelivery.roblox.com/v1/asset/?versionNumber=3&id=42");
+  check(next.assets[0].version==="3" && RigTrace.compare(canonical,next).length===1,"asset version");
+  check(!("version" in asset("rbxassetid://42").assets[0]),"unversioned reference");
+  check(asset("https://www.roblox.com/asset/?id=9007199254740993").assets[0].id==="9007199254740993","long ID");
+  for (const uri of ["https://www.roblox.com/users/?id=42","https://www.roblox.com/asset/?id=42&id=54",
+    "https://roblox.com/asset?id=42&version=1&versionNumber=2","rbxassetid://0","rbxassetid://42&version=0"]) {
+    check(asset(uri).assets.length===0,"unexpected asset");
+  }
+  const font = model('<Font name="FontFace"><Family><uri>rbxassetid://44</uri></Family></Font>');
+  check(font.assets[0].property==="FontFace.Family" && font.assets[0].id==="44","font family");
+  for (const fields of ['<Ref name="Part1">a</Ref><Ref name="Part1">b</Ref>',
+      '</Properties><Properties>', '<Vector3 name="Size"/><Vector3 name="size"/>',
+      '<Font name="FontFace"><Family/><Family/></Font>']) {
+    let message = "";
+    try { model(fields); } catch (error) { message = error.message; }
+    check(message.startsWith("Duplicate"),"ambiguous XML");
+  }
+  let invalid = "";
+  try { await RigTrace.read({size:1,arrayBuffer:async()=>new Uint8Array([255]).buffer}); }
+  catch (error) { invalid = error.message; }
+  check(invalid.includes("UTF-8"),"invalid UTF-8");
   const make = (name, width) => RigTrace.parse('<roblox><Item class="Part"><Properties>' +
     '<string name="Name">' + name + '</string>' +
     '<Vector3 name="size"><X>' + width + '</X><Y>' + width + '</Y><Z>1</Z></Vector3>' +
