@@ -232,7 +232,8 @@
       }
       for (const a of report.assets) {
         if (inScope(a.path, prefix))
-          catalog.get(local(a.path))?.assets.push(a.property + "=" + a.id);
+          catalog.get(local(a.path))?.assets.push(a.property + "=" + a.id +
+            (a.version ? " (version " + a.version + ")" : ""));
       }
       for (const entry of catalog.values()) entry.assets.sort();
       return catalog;
