@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Compare pinned asset versions and font family references. Keep long IDs exact and ignore changes in leading zeros.
+- Show pinned versions in Assets and the JSON export. Skip unrelated URLs and ambiguous asset queries.
+- Reject malformed UTF-8 and duplicate XML properties before they can change the interpreted model.
+
 ## 0.3.1
 
 - Wait for a pending model import before comparing an earlier file. Cancel the comparison when the import fails or a different model takes its place.
