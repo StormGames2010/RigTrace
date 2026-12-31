@@ -217,7 +217,8 @@ function filter() {
   }
   if (tab==="Instances") for (const r of report.rows) add(r.type,r,r.component==null?"":"Group "+(r.component+1));
   if (tab==="Scripts") for (const r of report.rows) if (r.script) add(r.type,r,r.script);
-  if (tab==="Assets") for (const a of report.assets) add(a.property,a,"ID "+a.id);
+  if (tab==="Assets") for (const a of report.assets)
+    add(a.property,a,"ID "+a.id+(a.version?" · version "+a.version:""));
   if (tab==="Groups") report.components.forEach((g,i) => {
     const members = g.members.map(j => report.rows[j].path);
     if (q && members.some(m => m.toLowerCase().includes(q))) {

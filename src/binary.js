@@ -2,7 +2,7 @@
    Only properties shown in a report are read. Every length in the file is untrusted. */
 (function (api, publish) {
   "use strict";
-  const {assetId} = api;
+  const {assetRef} = api;
   const MAX_INSTANCES = 50000, MAX_DEPTH = 128;
   // Compressed chunks can claim any size. Bound the total memory of one import.
   const MAX_UNPACKED = 256 * 1024 * 1024;
@@ -403,12 +403,15 @@
     return [0,1,2].flatMap(i => [a[i], b[i], c[i]]).map(n => n || 0);
   }
 
-  function readProperty(data, objects) {
+  function readProperty(data, {objects, seen}) {
     const key = data.text(), type = data.u8(), count = objects.length;
+    const field = key === "size" ? "Size" : key;
+    if (seen.has(field)) throw Error("Duplicate property. Re-export the model.");
+    seen.add(field);
     const each = (values, use) => objects.forEach((obj, i) => use(obj, values[i]));
-    const reference = (obj, text) => {
-      const id = assetId(text);
-      if (id) obj.assets.push({property: key, id});
+    const reference = (obj, text, property = key) => {
+      const ref = assetRef(text, property);
+      if (ref) obj.assets.push(ref);
     };
     if (type === 0x01) {
       for (const obj of objects) {
@@ -417,7 +420,7 @@
         else {
           const value = data.blob();
           // Skip decoding meshes and other large binary strings.
-          if (value.length < 4096) reference(obj, utf8.decode(value));
+          if (value.length <= 8192) reference(obj, utf8.decode(value));
         }
       }
     } else if (type === 0x02 && ["Anchored", "Disabled", "Enabled"].includes(key)) {
@@ -436,6 +439,12 @@
       each(data.vectors(count), (obj, value) => { obj.position = finite(value); });
     } else if (type === 0x13) {
       each(data.referents(count), (obj, id) => { obj.refs[key] = id === -1 ? "null" : String(id); });
+    } else if (type === 0x20) {
+      for (const obj of objects) {
+        reference(obj, data.text(), key + ".Family");
+        data.take(3); // Weight and style.
+        data.blob(); // Cached face.
+      }
     } else if (type === 0x22) {
       const kinds = data.integers(count), uris = data.u32();
       if (uris !== kinds.filter(kind => kind === 1).length) throw damaged("content");
@@ -448,7 +457,7 @@
   const isBinary = bytes => signature.slice(0, 8).every((n, i) => bytes[i] === n);
   function decode(bytes) {
     if (!signature.every((n, i) => bytes[i] === n)) throw damaged("header");
-    const file = new Reader(bytes), objects = new Map(), types = new Map(), properties = [];
+    const file = new Reader(bytes), objects = new Map(), types = new Map();
     file.take(32);
     let links, unpacked = 0;
     for (let name; name !== "END\0";) {
@@ -468,13 +477,13 @@
         const count = chunk.u32();
         if (count + objects.size > MAX_INSTANCES) throw Error("Limit of 50,000 instances exceeded.");
         if (types.has(id) || !type) throw damaged("class table");
-        types.set(id, chunk.referents(count).map(ref => {
+        types.set(id, {seen: new Set(), objects: chunk.referents(count).map(ref => {
           if (objects.has(ref)) throw damaged("repeated referent");
           const obj = {parent: -1, type, id: String(ref), name: type,
             refs: Object.create(null), assets: []};
           objects.set(ref, obj);
           return obj;
-        }));
+        })});
       } else if (name === "PROP") {
         const group = types.get(chunk.u32());
         if (!group) throw damaged("class table");

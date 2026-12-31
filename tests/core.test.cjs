@@ -6,6 +6,18 @@ const a=item("Part","A"), b=item("MeshPart","B");
 const joint=(p,q,opts={})=>item("Motor6D","Joint",-1,{refs:{Part0:p,Part1:q},...opts});
 const codes=r=>r.findings.map(f=>f.code);
 
+test("asset version changes are distinct from ID changes and missing pins",()=>{
+  const sound=version=>analyze([item("Sound","Bell",-1,{assets:[
+    {property:"SoundId",id:"9007199254740993",...(version ? {version} : {})}
+  ]})]);
+  const v2=sound("2"),v3=sound("3");
+  assert.deepEqual(compare(v2,sound("2")),[]);
+  assert.match(compare(v2,v3)[0].detail,/assets .*version 2.*version 3/);
+  assert.match(compare(v2,sound())[0].detail,/version 2/);
+  assert.match(compare(sound(),v3)[0].detail,/version 3/);
+  assert.equal(v3.totals.assetIds,1);
+});
+
 test("valid joints connect parts across sibling containers",()=>{
   const report=analyze([a,b,joint("A","B")]);
   assert.equal(report.totals.groups,1);

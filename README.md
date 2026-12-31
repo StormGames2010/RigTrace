@@ -33,7 +33,9 @@ Scroll to zoom around the pointer, drag to pan, switch between front, side and t
 
 **Groups** are connected components computed across supported part classes and enabled Motor6D, Motor, Weld, ManualWeld, WeldConstraint, Snap, Glue, RigidConstraint and AnimationConstraint links. The latter two follow attachments or bones to their owning part. See [the analyzer](src/analyze.js) for the exact class list. Studio saves whether a WeldConstraint is enabled in an undocumented field. RigTrace does not interpret it and treats these welds as enabled. Studio physics, dynamic constraints, running code and mesh surfaces are outside this model.
 
-**Assets** lists recognized numeric IDs in rbxassetid URLs and Roblox URLs with an id query parameter. IDs stay strings. No requests are made to check ownership, availability or permissions.
+**Assets** lists direct references from content, content ID, string and font family fields. An explicit version appears next to the ID. Try comparing `rbxassetid://42&version=2` with `rbxassetid://42&version=3`. **Changes** shows the version change even though the ID stayed the same. In XML, write the ampersand as `&amp;`.
+
+The reader accepts direct numeric `rbxassetid` references and HTTP(S) asset URLs on `roblox.com/asset`, `www.roblox.com/asset` and `assetdelivery.roblox.com/v1/asset`. An asset URL needs one `id` and may include `version` or `versionNumber`. Ambiguous URLs are skipped. IDs and versions remain decimal strings, with leading zeros removed. JSON entries include `version` only for pinned references. No requests are made to check ownership, availability or permissions.
 
 ## Comparing versions
 
@@ -59,7 +61,7 @@ Other tracked fields include class, part center, anchoring, resolved joint endpo
 
 The app reads files in browser memory. It never evaluates Luau. Available source text is compared locally and omitted from JSON. Reports **do** include names, paths, positions, sizes, rotations, changes and asset IDs. Review them before sharing. A clean report cannot establish that an asset is safe.
 
-RigTrace reads binary files (LZ4 or Zstandard) and UTF-8 XML. It detects the format from the content. Binary files that expand beyond 256 MiB are rejected. Other limits are 32 MiB per file, 50,000 instances, 128 nested item levels and 8,192 characters per path. Large exports may pause the tab. DTDs and entity declarations are rejected.
+RigTrace reads binary files (LZ4 or Zstandard) and UTF-8 XML. It detects the format from the content. Binary files that expand beyond 256 MiB are rejected. Other limits are 32 MiB per file, 50,000 instances, 128 nested item levels and 8,192 characters per path. Large exports may pause the tab. Invalid UTF-8 in XML, DTDs, entity declarations and duplicate property names or property blocks on one instance are rejected.
 
 ## Development
 

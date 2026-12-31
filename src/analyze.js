@@ -17,9 +17,35 @@
   const inScope = (path, prefix) => !prefix || path === prefix || path?.startsWith(prefix+"/");
   const viaAttachments = type => type === "RigidConstraint" || type === "AnimationConstraint";
   const linkKeys = type => viaAttachments(type) ? ["Attachment0", "Attachment1"] : ["Part0", "Part1"];
-  // Recognize numeric asset IDs in rbxassetid and Roblox URLs.
-  function assetId(text) {
-    return text.trim().match(/^(?:rbxassetid:\/\/|https?:\/\/(?:[\w.-]+\.)?roblox\.com\/[^?#]*\?(?:[^#]*&)?id=)(\d+)(?:[&#].*)?$/i)?.[1];
+  // Keep decimal identifiers as strings, including values above 2^53.
+  function decimal(raw) {
+    return typeof raw === "string" && /^\d+$/.test(raw) ? raw.replace(/^0+/, "") : "";
+  }
+  // Return a direct reference to a numeric asset, or nothing for other text.
+  function assetRef(text, property) {
+    const value = text.trim();
+    if (value.length > 8192 || /[\x00-\x1f\x7f]/.test(value)) return;
+    const direct = /^rbxassetid:\/\/(\d+)(?:&version=(\d+))?$/i.exec(value);
+    let rawId, rawVersion;
+    if (direct) {
+      [,rawId,rawVersion] = direct;
+    } else {
+      const url = /^https?:\/\/(?:(?:www\.)?roblox\.com\/asset|assetdelivery\.roblox\.com\/v1\/asset)\/?\?([^#]+)(?:#.*)?$/i.exec(value);
+      if (!url) return;
+      for (const [k,v] of new URLSearchParams(url[1])) {
+        const key = k.toLowerCase();
+        if (key === "id") {
+          if (rawId !== undefined) return;
+          rawId = v;
+        } else if (key === "version" || key === "versionnumber") {
+          if (rawVersion !== undefined) return;
+          rawVersion = v;
+        }
+      }
+    }
+    const id = decimal(rawId), version = decimal(rawVersion);
+    if (!id || (rawVersion !== undefined && !version)) return;
+    return version ? {property, id, version} : {property, id};
   }
   // Newer Studio versions renamed most asset properties, such as MeshId to
   // MeshContent. Match old and new names without changing what a report shows.
@@ -27,9 +53,10 @@
     SkyboxBk: "SkyboxBack", SkyboxDn: "SkyboxDown", SkyboxFt: "SkyboxFront",
     SkyboxLf: "SkyboxLeft", SkyboxRt: "SkyboxRight", HSRAsset: "HSR",
     TemporaryReference: "TemporaryReferenceMesh"};
-  function assetKey({property, id}) {
-    const name = property.replace(/(?:Content|I[dD])$/, "");
-    return (Object.hasOwn(renamed, name) ? renamed[name] : name) + "=" + id;
+  const pinned = a => a.id + (a.version ? " (version " + a.version + ")" : "");
+  function assetKey(a) {
+    const name = a.property.replace(/(?:Content|I[dD])$/, "");
+    return (Object.hasOwn(renamed, name) ? renamed[name] : name) + "=" + pinned(a);
   }
   // Studio stores geometry in 32-bit floats and rounds it differently in XML and
   // binary files. Keep the shortest decimal number that names the same float.
@@ -285,7 +312,7 @@
         if (!inScope(a.path, prefix)) continue;
         const entry = catalog.get(local(a.path));
         if (!labels.has(entry)) labels.set(entry, []);
-        labels.get(entry).push(a.property + "=" + a.id);
+        labels.get(entry).push(a.property + "=" + pinned(a));
         entry.assets.push(assetKey(a));
       }
       // A file can store the same asset under both its old and new name.
@@ -323,5 +350,5 @@
       if (!right.has(path)) changes.push({kind: "removed", path, detail: entry.type});
     return changes;
   }
-  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees, assetId};
+  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees, assetRef};
 })(typeof module === "object" ? module.exports : globalThis);

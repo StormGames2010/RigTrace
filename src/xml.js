@@ -1,7 +1,7 @@
 /* Parse XML as data only. Do not mount model nodes in the document. */
 (function (api) {
   "use strict";
-  const {analyze, assetId, decode, isBinary} = api;
+  const {analyze, assetRef, decode, isBinary} = api;
   const MAX = 32 * 1024 * 1024;
   const axes = ["X", "Y", "Z"];
   const matrix = ["R00", "R01", "R02", "R10", "R11", "R12", "R20", "R21", "R22"];
@@ -37,8 +37,16 @@
       markers.lastIndex = close + end.length;
     }
   }
+  function fieldRef(field, property) {
+    if (field.childElementCount) {
+      if (field.childElementCount !== 1 || field.firstElementChild.childElementCount ||
+          !["url","uri"].includes(field.firstElementChild.tagName)) return;
+      field = field.firstElementChild;
+    }
+    return assetRef(field.textContent, property);
+  }
   function parse(xml) {
-    if (xml.length > MAX) throw Error("File exceeds 32 MiB.");
+    if (xml.length > MAX || new TextEncoder().encode(xml).length > MAX) throw Error("File exceeds 32 MiB.");
     if (xml.includes("\0")) throw Error("Expected UTF-8 Roblox XML or a Roblox binary file.");
     checkDeclarations(xml);
     const doc = new DOMParser().parseFromString(xml, "application/xml");
@@ -53,11 +61,18 @@
       const obj = {parent, type, id: node.getAttribute("referent"), name: type,
         refs: Object.create(null), assets: []};
       const index = records.push(obj) - 1;
+      let properties = false;
+      const seen = new Set();
       for (const child of node.children) {
         if (child.tagName !== "Properties") continue;
+        if (properties) throw Error("Duplicate Properties block. Re-export the model.");
+        properties = true;
         for (const p of child.children) {
           const key = p.getAttribute("name");
           if (!key) continue;
+          const field = key === "size" && p.tagName === "Vector3" ? "Size" : key;
+          if (seen.has(field)) throw Error("Duplicate property. Re-export the model.");
+          seen.add(field);
           if (key === "Source") {
             obj.source = p.textContent;
             continue;
@@ -73,9 +88,14 @@
           if (key === "CFrame") readGeometry(p, obj, true);
           if (p.tagName === "Vector3" && (key === "size" || key === "Size"))
             readGeometry(p, obj, false);
-          if (["Content", "ContentId", "string"].includes(p.tagName) && key !== "Name") {
-            const id = assetId(p.textContent);
-            if (id) obj.assets.push({property: key, id});
+          if (p.tagName === "Font") {
+            const families = Array.from(p.children).filter(f => f.tagName === "Family");
+            if (families.length > 1) throw Error("Duplicate font family. Re-export the model.");
+            const ref = families.length && fieldRef(families[0],key + ".Family");
+            if (ref) obj.assets.push(ref);
+          } else if (["Content", "ContentId", "string"].includes(p.tagName) && key !== "Name") {
+            const ref = fieldRef(p,key);
+            if (ref) obj.assets.push(ref);
           }
         }
       }
@@ -89,7 +109,10 @@
   // Detect the format from the content, not from the file name.
   function parseBytes(bytes) {
     if (isBinary(bytes)) return analyze(decode(bytes));
-    return parse(new TextDecoder().decode(bytes));
+    let xml;
+    try { xml = new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
+    catch { throw Error("Invalid UTF-8. Export the model again from Studio."); }
+    return parse(xml);
   }
   async function read(file) {
     if (file.size > MAX) throw Error("File exceeds 32 MiB.");

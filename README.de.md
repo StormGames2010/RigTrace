@@ -18,7 +18,7 @@ Ziehe anschließend ein Modell (`.rbxm`, `.rbxmx`) oder einen Place (`.rbxl`, `.
 | Instances | Suche nach Pfad oder Klasse, etwa Motor6D. |
 | Groups | Finde zusammenhängende Teile. Bei der Suche werden einzelne Treffer angezeigt. |
 | Scripts | Finde auch verschachtelte Skripte und Module. Prüfe ihren Inhalt in Studio. |
-| Assets | Suche nach erkannten Asset-IDs. Zugriffsrechte prüfst du in Studio. |
+| Assets | Suche nach Asset-IDs und festen Versionen. Zugriffsrechte prüfst du in Studio. |
 | Changes | Öffne zuerst die neuere Version und wähle über **Compare with…** die ältere. |
 
 Du kannst die ältere Datei schon auswählen, während RigTrace die neuere noch lädt. Schlägt das Laden fehl, bleibt der letzte Bericht erhalten und der vorgemerkte Vergleich entfällt. Wenn du ein anderes Modell oder die Demo öffnest, bricht RigTrace ausstehende Vergleiche ab.
@@ -33,4 +33,6 @@ Suche unter **Changes** nach `size` oder `rotation`, um Größenänderungen und 
 
 **Export JSON** enthält unter anderem Objektnamen, Pfade, Positionen, Größen, Drehungen und Asset-IDs. Prüfe den Bericht vor der Weitergabe. Der Quelltext von Skripten bleibt aus dem Bericht heraus. RigTrace führt keine Skripte aus und kann die Unbedenklichkeit eines Modells nicht bestätigen.
 
-Die Karte zeigt Mittelpunkte und unterstützte Verbindungen. Oberflächen und einige Constraints fehlen. Ob ein WeldConstraint aktiviert ist, speichert Studio in einem undokumentierten Feld. RigTrace wertet es nicht aus und behandelt diese Welds als aktiviert. Die Grenzen liegen bei 32 MiB, entpackt 256 MiB, 50.000 Instanzen und 128 Ebenen. [Technische Details und Tests](README.md)
+Vergleiche etwa `rbxassetid://42&version=2` mit `rbxassetid://42&version=3`. **Changes** zeigt die geänderte Version. Führende Nullen bleiben beim Vergleich außer Betracht. **Assets** erkennt auch Schriftfamilien. Bei einer festen Version enthält der JSON-Eintrag das Feld `version`. In XML schreibst du das kaufmännische Und als `&amp;`.
+
+Die Karte zeigt Mittelpunkte und unterstützte Verbindungen. Oberflächen und einige Constraints fehlen. Ob ein WeldConstraint aktiviert ist, speichert Studio in einem undokumentierten Feld. RigTrace wertet es nicht aus und behandelt diese Welds als aktiviert. Die Grenzen liegen bei 32 MiB, entpackt 256 MiB, 50.000 Instanzen und 128 Ebenen. Der Import weist ungültiges UTF-8 in XML, doppelte Eigenschaftsnamen und mehrere Eigenschaftsblöcke derselben Instanz zurück. [Technische Details und Tests](README.md)

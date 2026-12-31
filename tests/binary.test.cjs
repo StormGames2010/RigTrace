@@ -46,7 +46,7 @@ test("damaged and truncated files fail with a readable error", () => {
       for (const data of [good.slice(0, i), flipped]) {
         // Some bytes hold names or numbers, so a changed file can remain valid.
         try { decode(data); }
-        catch (e) { assert.match(e.message, /^(Damaged|Limit of|This export|File expands)/); }
+        catch (e) { assert.match(e.message, /^(Damaged|Duplicate property|Limit of|This export|File expands)/); }
       }
     }
     assert.throws(() => decode(good.slice(0, -10)), /Damaged/);
@@ -101,6 +101,16 @@ test("content properties keep only recognized asset IDs", () => {
     prnt([0,1,2], [-1,-1,-1])));
   assert.deepEqual(records.map(r => r.assets), [[{property:"ColorMapContent", id:"12"}],[],[]]);
 });
+test("binary files follow the XML rules for versions, fonts and duplicates", () => {
+  const one = inst(0, "TextLabel", [0]), tree = prnt([0], [-1]);
+  const face = Buffer.concat([text("rbxassetid://044"), Buffer.from([0x90,1,0]), text("")]);
+  const [label] = decode(file(one, prop(0, "FontFace", 32, face),
+    prop(0, "Image", 1, text("rbxassetid://42&version=02")),
+    prop(0, "Text", 1, text("https://www.roblox.com/users/?id=42")), tree));
+  assert.deepEqual(label.assets, [{property:"FontFace.Family", id:"44"}, {property:"Image", id:"42", version:"2"}]);
+  const size = name => prop(0, name, 14, floats([1]), floats([1]), floats([1]));
+  assert.throws(() => decode(file(one, size("Size"), size("size"), tree)), /Duplicate property/);
+});
 test("broken hierarchies are rejected", () => {
   const two = inst(0, "Folder", [1,2]);
   for (const links of [prnt([1,2],[2,1]), prnt([1,1],[-1,-1]), prnt([1,2],[-1,8]), prnt([1],[-1]),
@@ -125,5 +135,8 @@ test("number formatting and renamed asset properties do not count as changes", (
   assert.deepEqual(old.rows[0].size, [1.2,1,1]);
   assert.deepEqual(compare(old, next), []);
   const [change] = compare(old, part(1.2, [{property:"MeshContent",id:"3"},{property:"TextureContent",id:"2"}]));
+  const pin = version => part(1.2, [{property:"MeshId",id:"1",version}]);
+  assert.deepEqual(compare(pin("2"), part(1.2, [{property:"MeshContent",id:"1",version:"2"}])), []);
+  assert.match(compare(pin("2"), pin("3"))[0].detail, /version 2.*version 3/);
   assert.equal(change.detail, 'assets ["MeshId=1","TextureID=2"] → ["MeshContent=3","TextureContent=2"]');
 });
