@@ -170,7 +170,8 @@ function select(i) {
       r.anchored ? "Anchored" : "Unanchored");
     if (r.position) desc.push("Position " + r.position.map(x => +x.toFixed(3)).join(", "));
     if (r.size) desc.push("Size " + r.size.join(" × ") + " studs");
-    if (r.link) desc.push(r.enabled ? "Enabled" : "Disabled", r.link.map(p => p || "Unresolved").join(" ↔ "));
+    const ends = r.link || r.constraint;
+    if (ends) desc.push(r.enabled ? "Enabled" : "Disabled", ends.map(p => p || "Unresolved").join(" ↔ "));
     if (r.script) desc.push(r.script);
   }
   $("details").textContent = desc.filter(Boolean).join(" · ");

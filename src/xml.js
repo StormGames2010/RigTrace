@@ -1,7 +1,7 @@
 /* Parse XML as data only. Do not mount model nodes in the document. */
 (function (api) {
   "use strict";
-  const {analyze} = api;
+  const {analyze, assetRef, decode, isBinary} = api;
   const MAX = 32 * 1024 * 1024;
   const axes = ["X", "Y", "Z"];
   const matrix = ["R00", "R01", "R02", "R10", "R11", "R12", "R20", "R21", "R22"];
@@ -37,49 +37,22 @@
       markers.lastIndex = close + end.length;
     }
   }
-  // Keep decimal identifiers as strings, including values above 2^53.
-  function decimal(raw) {
-    return typeof raw === "string" && /^\d+$/.test(raw) ? raw.replace(/^0+/, "") : "";
-  }
-  function assetRef(field, property) {
+  function fieldRef(field, property) {
     if (field.childElementCount) {
       if (field.childElementCount !== 1 || field.firstElementChild.childElementCount ||
           !["url","uri"].includes(field.firstElementChild.tagName)) return;
       field = field.firstElementChild;
     }
-    const value = field.textContent.trim();
-    if (value.length > 8192 || /[\x00-\x1f\x7f]/.test(value)) return;
-    const direct = /^rbxassetid:\/\/(\d+)(?:&version=(\d+))?$/i.exec(value);
-    let rawId, rawVersion;
-    if (direct) {
-      [,rawId,rawVersion] = direct;
-    } else {
-      const url = /^https?:\/\/(?:(?:www\.)?roblox\.com\/asset|assetdelivery\.roblox\.com\/v1\/asset)\/?\?([^#]+)(?:#.*)?$/i.exec(value);
-      if (!url) return;
-      for (const [k,v] of new URLSearchParams(url[1])) {
-        const key = k.toLowerCase();
-        if (key === "id") {
-          if (rawId !== undefined) return;
-          rawId = v;
-        } else if (key === "version" || key === "versionnumber") {
-          if (rawVersion !== undefined) return;
-          rawVersion = v;
-        }
-      }
-    }
-    const id = decimal(rawId), version = decimal(rawVersion);
-    if (!id || (rawVersion !== undefined && !version)) return;
-    return version ? {property, id, version} : {property, id};
+    return assetRef(field.textContent, property);
   }
   function parse(xml) {
     if (xml.length > MAX || new TextEncoder().encode(xml).length > MAX) throw Error("File exceeds 32 MiB.");
-    if (xml.includes("\0") || xml.slice(0, 64).trimStart().startsWith("<roblox!"))
-      throw Error("Binary input. Export .rbxmx or .rbxlx as XML from Studio.");
+    if (xml.includes("\0")) throw Error("Expected UTF-8 Roblox XML or a Roblox binary file.");
     checkDeclarations(xml);
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     const root = doc.documentElement;
     if (root.tagName !== "roblox" || doc.doctype || doc.querySelector("parsererror"))
-      throw Error("Expected well-formed Roblox XML (.rbxmx or .rbxlx).");
+      throw Error("Expected well-formed Roblox XML (.rbxmx, .rbxlx) or a Roblox binary file (.rbxm, .rbxl).");
     const records = [];
     function walk(node, parent, depth) {
       if (depth > 128 || records.length >= 50000) throw Error("Limit of 50,000 instances or 128 levels exceeded.");
@@ -118,10 +91,10 @@
           if (p.tagName === "Font") {
             const families = Array.from(p.children).filter(f => f.tagName === "Family");
             if (families.length > 1) throw Error("Duplicate font family. Re-export the model.");
-            const ref = families.length && assetRef(families[0],key + ".Family");
+            const ref = families.length && fieldRef(families[0],key + ".Family");
             if (ref) obj.assets.push(ref);
           } else if (["Content", "ContentId", "string"].includes(p.tagName) && key !== "Name") {
-            const ref = assetRef(p,key);
+            const ref = fieldRef(p,key);
             if (ref) obj.assets.push(ref);
           }
         }
@@ -133,13 +106,17 @@
     if (!records.length) throw Error("This export contains no instances.");
     return analyze(records);
   }
-  async function read(file) {
-    if (file.size > MAX) throw Error("File exceeds 32 MiB.");
-    const bytes = await file.arrayBuffer();
+  // Detect the format from the content, not from the file name.
+  function parseBytes(bytes) {
+    if (isBinary(bytes)) return analyze(decode(bytes));
     let xml;
     try { xml = new TextDecoder("utf-8",{fatal:true}).decode(bytes); }
-    catch { throw Error("Invalid UTF-8. Export .rbxmx or .rbxlx as UTF-8 XML."); }
+    catch { throw Error("Invalid UTF-8. Export the model again from Studio."); }
     return parse(xml);
   }
-  Object.assign(globalThis.RigTrace, {parse, read});
+  async function read(file) {
+    if (file.size > MAX) throw Error("File exceeds 32 MiB.");
+    return parseBytes(new Uint8Array(await file.arrayBuffer()));
+  }
+  Object.assign(globalThis.RigTrace, {parse, parseBytes, read});
 })(globalThis.RigTrace);

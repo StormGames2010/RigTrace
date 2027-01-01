@@ -59,6 +59,18 @@ test("attachment constraints follow bones to owning parts",()=>{
       {refs:{Attachment0:"Grip",Attachment1:"Handle"}})]);
   assert.deepEqual(r.edges,[[0,1,5]]);
 });
+test("moving constraints explain a loose part without joining groups",()=>{
+  const wheel=(props={},end="Hub")=>analyze([{...a,anchored:true},b,item("Attachment","Axle",0),
+    item("Attachment","Hub",1),item("HingeConstraint","Hinge",-1,{refs:{Attachment0:"Axle",Attachment1:end},...props})]);
+  const held=wheel();
+  assert.equal(held.totals.groups,2);
+  assert.equal(held.totals.links,0);
+  assert.deepEqual(held.findings.map(f=>[f.code,f.level,f.path]),[["LOOSE_PART","note","/B"]]);
+  assert.match(held.findings[0].detail,/HingeConstraint/);
+  for (const r of [wheel({disabled:true}),wheel({},"null"),wheel({},"Axle")])
+    assert.deepEqual(r.findings.map(f=>[f.code,f.level]),[["LOOSE_PART","review"]]);
+  assert.deepEqual(compare(held,wheel({},"null")).map(c=>c.path),["/Hinge"]);
+});
 test("sibling suffixes cannot collide with literal names",()=>{
   const r=analyze([a,{...a,id:"2"},item("Part","A#2"),item("Part","A/B")]);
   assert.equal(new Set(r.rows.map(x=>x.path)).size,4);

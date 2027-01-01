@@ -8,7 +8,7 @@ Mit RigTrace untersuchst du Roblox-Modelle und Places direkt im Browser. Die Dat
 
 Öffne nach dem Entpacken `index.html` oder die einzelne Datei `RigTrace.html`. Beim Beispiel **Atlas** fehlt die Verbindung zur rechten Hand. Klicke unter **Findings** auf **BROKEN_LINK** und danach auf **LOOSE_PART**. Die Ansicht zeigt die betroffene Stelle. Die Maus verschiebt die Karte, das Mausrad zoomt und **Fit** setzt die Ansicht zurück.
 
-Ziehe anschließend einen XML-Export aus Roblox Studio in das Fenster. Nutze `.rbxmx` für Modelle und `.rbxlx` für Places. Binäre Dateien wie `.rbxm` werden nicht unterstützt. Umbenennen ändert das Format nicht.
+Ziehe anschließend ein Modell (`.rbxm`, `.rbxmx`) oder einen Place (`.rbxl`, `.rbxlx`) aus Roblox Studio in das Fenster. RigTrace erkennt das Format am Inhalt. Du kannst auch eine Binärdatei mit einem XML-Export vergleichen.
 
 Über **Show repaired rig** wechselst du im Beispiel zum reparierten Handgelenk. **New only** zeigt nach einem Vergleich nur neue Befunde an. Der JSON-Bericht listet auch verschwundene Befunde auf. Umbenennungen oder gelöschte Teile können ebenfalls einen Befund verschwinden lassen. **PNG** speichert die aktuelle Kartenansicht ohne Objektpfade oder Skripttext.
 
@@ -35,4 +35,4 @@ Suche unter **Changes** nach `size` oder `rotation`, um Größenänderungen und 
 
 Vergleiche etwa `rbxassetid://42&version=2` mit `rbxassetid://42&version=3`. **Changes** zeigt die geänderte Version. Führende Nullen bleiben beim Vergleich außer Betracht. **Assets** erkennt auch Schriftfamilien. Bei einer festen Version enthält der JSON-Eintrag das Feld `version`. In XML schreibst du das kaufmännische Und als `&amp;`.
 
-Die Karte zeigt Mittelpunkte und unterstützte Verbindungen. Die Grenzen liegen bei 32 MiB, 50.000 Instanzen und 128 Ebenen. Der Import weist ungültiges UTF-8, doppelte Eigenschaftsnamen und mehrere Eigenschaftsblöcke derselben Instanz zurück. [Technische Details und Tests](README.md)
+Die Karte zeigt Mittelpunkte und unterstützte Verbindungen. Oberflächen und einige Constraints fehlen. Ob ein WeldConstraint aktiviert ist, speichert Studio in einem undokumentierten Feld. RigTrace wertet es nicht aus und behandelt diese Welds als aktiviert. Die Grenzen liegen bei 32 MiB, entpackt 256 MiB, 50.000 Instanzen und 128 Ebenen. Der Import weist ungültiges UTF-8 in XML, doppelte Eigenschaftsnamen und mehrere Eigenschaftsblöcke derselben Instanz zurück. [Technische Details und Tests](README.md)

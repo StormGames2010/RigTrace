@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Open binary models and places (.rbxm and .rbxl) with LZ4 or Zstandard compression. Decoding runs locally without dependencies. Pinned asset versions, font families and duplicate checks work as in XML.
+- Compare binary files with XML exports. Coordinates are rounded to the shortest number that names the same 32-bit float, so the format alone causes no changes.
+- Match asset properties that newer Studio versions renamed, such as MeshId and MeshContent, instead of reporting a change.
+- Show parts held by a hinge, rope, spring or similar constraint as a note instead of a loose part to review. Changes include the parts these constraints connect.
+- Document that the enabled state of a WeldConstraint cannot be read from saved files.
+
 ## 0.3.2
 
 - Compare pinned asset versions and font family references. Keep long IDs exact and ignore changes in leading zeros.

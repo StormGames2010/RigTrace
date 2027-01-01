@@ -6,6 +6,9 @@
     "SkateboardPlatform FlagStand").split(" "));
   const joints = new Set(["Motor6D", "Motor", "Weld", "ManualWeld", "WeldConstraint",
     "Snap", "Glue", "RigidConstraint", "AnimationConstraint"]);
+  // These hold two parts together but let them move. They never form a group.
+  const moving = new Set(["HingeConstraint", "PrismaticConstraint", "CylindricalConstraint",
+    "BallSocketConstraint", "UniversalConstraint", "RopeConstraint", "RodConstraint", "SpringConstraint"]);
   const scripts = new Set(["Script", "LocalScript", "ModuleScript"]);
   // Keep source text out of serializable reports and change descriptions.
   const sources = new WeakMap();
@@ -14,6 +17,62 @@
   const inScope = (path, prefix) => !prefix || path === prefix || path?.startsWith(prefix+"/");
   const viaAttachments = type => type === "RigidConstraint" || type === "AnimationConstraint";
   const linkKeys = type => viaAttachments(type) ? ["Attachment0", "Attachment1"] : ["Part0", "Part1"];
+  // Keep decimal identifiers as strings, including values above 2^53.
+  function decimal(raw) {
+    return typeof raw === "string" && /^\d+$/.test(raw) ? raw.replace(/^0+/, "") : "";
+  }
+  // Return a direct reference to a numeric asset, or nothing for other text.
+  function assetRef(text, property) {
+    const value = text.trim();
+    if (value.length > 8192 || /[\x00-\x1f\x7f]/.test(value)) return;
+    const direct = /^rbxassetid:\/\/(\d+)(?:&version=(\d+))?$/i.exec(value);
+    let rawId, rawVersion;
+    if (direct) {
+      [,rawId,rawVersion] = direct;
+    } else {
+      const url = /^https?:\/\/(?:(?:www\.)?roblox\.com\/asset|assetdelivery\.roblox\.com\/v1\/asset)\/?\?([^#]+)(?:#.*)?$/i.exec(value);
+      if (!url) return;
+      for (const [k,v] of new URLSearchParams(url[1])) {
+        const key = k.toLowerCase();
+        if (key === "id") {
+          if (rawId !== undefined) return;
+          rawId = v;
+        } else if (key === "version" || key === "versionnumber") {
+          if (rawVersion !== undefined) return;
+          rawVersion = v;
+        }
+      }
+    }
+    const id = decimal(rawId), version = decimal(rawVersion);
+    if (!id || (rawVersion !== undefined && !version)) return;
+    return version ? {property, id, version} : {property, id};
+  }
+  // Newer Studio versions renamed most asset properties, such as MeshId to
+  // MeshContent. Match old and new names without changing what a report shows.
+  const renamed = {Sound: "Audio", Asset: "Audio", "": "Audio", Graphic: "Texture",
+    SkyboxBk: "SkyboxBack", SkyboxDn: "SkyboxDown", SkyboxFt: "SkyboxFront",
+    SkyboxLf: "SkyboxLeft", SkyboxRt: "SkyboxRight", HSRAsset: "HSR",
+    TemporaryReference: "TemporaryReferenceMesh"};
+  const pinned = a => a.id + (a.version ? " (version " + a.version + ")" : "");
+  function assetKey(a) {
+    const name = a.property.replace(/(?:Content|I[dD])$/, "");
+    return (Object.hasOwn(renamed, name) ? renamed[name] : name) + "=" + pinned(a);
+  }
+  // Studio stores geometry in 32-bit floats and rounds it differently in XML and
+  // binary files. Keep the shortest decimal number that names the same float.
+  function shortest(value) {
+    const single = Math.fround(value);
+    if (Number.isInteger(single)) return single || 0;
+    for (let digits = 6; digits < 9; digits++) {
+      const text = +single.toPrecision(digits);
+      if (Math.fround(text) === single) return text;
+    }
+    return +single.toPrecision(9);
+  }
+  function geometry(values) {
+    const result = values?.map(shortest);
+    return result?.every(Number.isFinite) ? result : null;
+  }
   const priority = {error: 0, review: 1, note: 2};
   const bySeverity = (a,b) => priority[a.level] - priority[b.level];
   const addTo = findings => (level, code, row, detail) =>
@@ -43,9 +102,9 @@
       }
       if (parts.has(row.type)) {
         row.anchored = !!obj.anchored;
-        row.position = obj.position || null;
-        row.size = obj.size || null;
-        row.rotation = obj.rotation || null;
+        row.position = geometry(obj.position);
+        row.size = geometry(obj.size);
+        row.rotation = geometry(obj.rotation);
       }
       if (scripts.has(row.type)) {
         if (typeof obj.source === "string") sources.set(row, obj.source);
@@ -66,8 +125,12 @@
       return null;
     }
     for (const row of rows) {
-      if (!joints.has(row.type)) continue;
       const obj = input[row.index], refs = obj.refs || {};
+      if (moving.has(row.type)) {
+        row.constraint = ["Attachment0", "Attachment1"].map(k => endpoint(refs[k], true));
+        row.enabled = !obj.disabled;
+      }
+      if (!joints.has(row.type)) continue;
       const keys = linkKeys(row.type);
       row.link = keys.map(k => endpoint(refs[k] || refs[k + "Internal"], viaAttachments(row.type)));
       row.enabled = !obj.disabled;
@@ -117,6 +180,16 @@
         join(a.index, b.index);
       }
     }
+    const held = new Map();
+    for (const row of rows) {
+      if (!row.constraint || !row.enabled || !inScope(row.path, prefix)) continue;
+      const [a, b] = row.constraint.map(path => byPath.get(path));
+      if (!a || !b || a === b) continue;
+      for (const part of [a, b]) {
+        if (!held.has(part.index)) held.set(part.index, new Set());
+        held.get(part.index).add(row.type);
+      }
+    }
     const groups = new Map();
     for (const row of byPath.values()) {
       const id = root(row.index);
@@ -132,8 +205,12 @@
         const first = g.anchors.reduce((a,b) => rows[a].path < rows[b].path ? a : b);
         add("review", "MULTIPLE_ANCHORS", rows[first], g.anchors.length + " anchors in one connected group. Check movement.");
       }
-      if (!g.anchors.length && g.members.length === 1 && components.length > 1)
-        add("review", "LOOSE_PART", rows[g.members[0]], "Unanchored part with no supported enabled joint. Check if intentional.");
+      if (!g.anchors.length && g.members.length === 1 && components.length > 1) {
+        const by = held.get(g.members[0]);
+        if (by) add("note", "LOOSE_PART", rows[g.members[0]],
+          "No rigid joint. Held by " + [...by].sort().join(" and ") + ". Check movement.");
+        else add("review", "LOOSE_PART", rows[g.members[0]], "Unanchored part with no supported enabled joint. Check if intentional.");
+      }
     }
     return {edges, components};
   }
@@ -220,22 +297,26 @@
   }
 
   function compare(before, after, scope = matchScope(before, after)) {
+    const labels = new Map(); // Original asset names, by catalog entry.
     function snapshot(report, prefix, sourceMap) {
       const catalog = new Map();
       const local = p => localPath(p, prefix);
       for (const row of report.rows) {
         if (!inScope(row.path, prefix)) continue;
-        const {type, anchored, position, size, rotation, script, link, enabled} = row;
+        const {type, anchored, position, size, rotation, script, link, constraint, enabled} = row;
         if (sources.has(row)) sourceMap.set(local(row.path), sources.get(row));
         catalog.set(local(row.path), {type, anchored, position, size, rotation, script,
-          link:link?.map(local), enabled, assets: []});
+          link:link?.map(local), constraint:constraint?.map(local), enabled, assets: []});
       }
       for (const a of report.assets) {
-        if (inScope(a.path, prefix))
-          catalog.get(local(a.path))?.assets.push(a.property + "=" + a.id +
-            (a.version ? " (version " + a.version + ")" : ""));
+        if (!inScope(a.path, prefix)) continue;
+        const entry = catalog.get(local(a.path));
+        if (!labels.has(entry)) labels.set(entry, []);
+        labels.get(entry).push(a.property + "=" + pinned(a));
+        entry.assets.push(assetKey(a));
       }
-      for (const entry of catalog.values()) entry.assets.sort();
+      // A file can store the same asset under both its old and new name.
+      for (const entry of catalog.values()) entry.assets = [...new Set(entry.assets)].sort();
       return catalog;
     }
     const oldSources = new Map(), newSources = new Map();
@@ -248,6 +329,10 @@
         const edits = Object.keys(entry).filter(k => JSON.stringify(old[k]) !== JSON.stringify(entry[k]));
         const change = {kind: "changed", path};
         const details = edits.map(k => {
+          if (k === "assets") {
+            const names = e => JSON.stringify((labels.get(e) || []).sort());
+            return "assets " + names(old) + " → " + names(entry);
+          }
           const before = old[k] ?? null, after = entry[k] ?? null;
           if (k === "rotation" || k === "size") {
             change.geometry ??= {};
@@ -265,5 +350,5 @@
       if (!right.has(path)) changes.push({kind: "removed", path, detail: entry.type});
     return changes;
   }
-  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees};
+  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees, assetRef};
 })(typeof module === "object" ? module.exports : globalThis);

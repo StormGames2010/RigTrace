@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><title>RigTrace parser tests</title>
 <h1>Browser tests</h1><pre id="out">Running</pre>
-<script src="../src/analyze.js"></script><script src="../src/xml.js"></script><script src="../src/demo.js"></script>
+<script src="../src/analyze.js"></script><script src="../src/binary.js"></script><script src="../src/xml.js"></script><script src="../src/demo.js"></script><script src="fixtures.js"></script>
 <script>
 const out = document.querySelector("#out");
 let count=0;
@@ -77,5 +77,17 @@ check((absent.size??null)===null && (absent.rotation??null)===null,"missing geom
 check((part(size.replace("1.5","bad")).size??null)===null,"reject malformed size");
 const partial=part(frame.replace("<R22>1</R22>",""));
 check((partial.rotation??null)===null && JSON.stringify(partial.position)==="[4,5,6]","incomplete rotation keeps position");
+// Stay synchronous: Chrome's --dump-dom does not wait for file reads.
+const {parseBytes}=RigTrace;
+for (const [name,data] of Object.entries(atlasBinary)) {
+  const report=parseBytes(Uint8Array.from(atob(data),c=>c.charCodeAt(0)));
+  check(JSON.stringify(report.findings)===JSON.stringify(demo.findings),name+" findings match XML");
+  check(compare(demo,report).every(c=>c.detail==="Size unavailable → 4 × 1.2 × 2 studs"),name+" contents match XML");
+}
+const encode=text=>new TextEncoder().encode(text);
+check(JSON.stringify(parseBytes(encode("\ufeff"+demoXML())))===JSON.stringify(demo),"XML file with byte order mark");
+let binaryError="";
+try {parseBytes(encode("<roblox!damaged"));} catch (e) {binaryError=e.message;}
+check(binaryError.includes("Damaged"),"damaged binary file");
 out.textContent="PASS "+count;
 </script></html>
