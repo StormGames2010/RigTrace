@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+- Keep all fields when exporting a large report. If the indented JSON exceeds 32 MiB, RigTrace removes indentation and warns when the file is still too large for readers with that limit.
+- Preserve a leading U+FEFF character in binary names and script text so the same content compares equally across binary and XML exports.
+- Recognize long asset URLs containing multibyte characters in binary string properties.
+
 ## 0.4.0
 
 - Open binary models and places (.rbxm and .rbxl) with LZ4 or Zstandard compression. Decoding runs locally without dependencies. Pinned asset versions, font families and duplicate checks work as in XML.

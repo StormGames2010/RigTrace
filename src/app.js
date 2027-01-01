@@ -374,9 +374,14 @@ function download(blob,name) {
   link.href=url; link.download=name; link.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
+const largeReport = "Report exceeds 32 MiB even without indentation. Export a smaller model for tools with a 32 MiB limit.";
 $("export").onclick=()=>{
   const data = baseline ? {...report,changes,comparisonScope,findingDelta} : report;
-  download(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),"rigtrace.json");
+  const blob = RigTrace.reportBlob(data);
+  const status = $("status");
+  if (blob.size > RigTrace.reportLimit) status.textContent = largeReport;
+  else if (status.textContent === largeReport) status.textContent = "";
+  download(blob,"rigtrace.json");
 };
 $("png").onclick=()=>{
   const out=document.createElement("canvas"), c=out.getContext("2d");

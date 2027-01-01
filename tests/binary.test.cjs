@@ -27,6 +27,27 @@ const prnt = (children, parents) => chunk("PRNT", Buffer.from([0]), u32(children
 const file = (...chunks) => new Uint8Array(Buffer.concat([
   Buffer.from("<roblox!\x89\xff\r\n\x1a\n\0\0", "latin1"), Buffer.alloc(16), ...chunks, chunk("END\0", Buffer.from("</roblox>"))]));
 
+test("length-prefixed names and script text preserve a leading U+FEFF", () => {
+  const script = (name, source) => analyze(decode(file(inst(0, "Script", [1]),
+    prop(0, "Name", 1, text(name)), prop(0, "Source", 1, text(source)), prnt([1], [-1]))));
+  const name = "\uFEFFController";
+  const saved = script(name, "-- demo");
+  assert.equal(saved.rows[0].name, name);
+  assert.deepEqual(compare(saved, analyze([{type:"Script", name, parent:-1, source:"-- demo"}])), []);
+  const changes = compare(saved, script(name, "\uFEFF-- demo"));
+  assert.equal(changes.length, 1);
+  assert.match(changes[0].detail, /Source text/);
+  assert.ok(!JSON.stringify(changes).includes("-- demo"));
+});
+
+test("a UTF-8 asset URL can occupy more bytes than its character count", () => {
+  const url = "https://www.roblox.com/asset/?id=123#";
+  const saved = suffix => decode(file(inst(0, "Decal", [1]), prop(0, "Texture", 1, text(url + suffix)),
+    prnt([1], [-1])))[0].assets;
+  assert.deepEqual(saved("雪".repeat(8192-url.length)), [{property:"Texture", id:"123"}]);
+  assert.deepEqual(saved("雪".repeat(8193-url.length)), []);
+});
+
 for (const name of ["lz4", "zstd"]) test("Atlas opens from an independent " + name + " binary", () => {
   const report = analyze(decode(bytes(name)));
   assert.deepEqual(report.totals, {instances:35, parts:16, links:14, groups:2, scripts:1, assetIds:1});

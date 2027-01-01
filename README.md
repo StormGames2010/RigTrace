@@ -59,6 +59,8 @@ Other tracked fields include class, part center, anchoring, resolved joint endpo
 
 ## Privacy and limits
 
+**Export JSON** saves the full report. If indentation takes the file over 32 MiB, RigTrace automatically writes compact JSON. If the compact file still exceeds 32 MiB, you get a warning and the complete download. For tools with that limit, select a smaller model in Studio and export it separately.
+
 The app reads files in browser memory. It never evaluates Luau. Available source text is compared locally and omitted from JSON. Reports **do** include names, paths, positions, sizes, rotations, changes and asset IDs. Review them before sharing. A clean report cannot establish that an asset is safe.
 
 RigTrace reads binary files (LZ4 or Zstandard) and UTF-8 XML. It detects the format from the content. Binary files that expand beyond 256 MiB are rejected. Other limits are 32 MiB per file, 50,000 instances, 128 nested item levels and 8,192 characters per path. Large exports may pause the tab. Invalid UTF-8 in XML, DTDs, entity declarations and duplicate property names or property blocks on one instance are rejected.

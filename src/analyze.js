@@ -350,5 +350,13 @@
       if (!right.has(path)) changes.push({kind: "removed", path, detail: entry.type});
     return changes;
   }
-  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees, assetRef};
+  // Consumers limit the size in bytes, which can differ from string length.
+  const reportLimit = 32 * 1024 * 1024;
+  function reportBlob(data, limit = reportLimit) {
+    const json = spaces => new Blob([JSON.stringify(data, null, spaces)], {type:"application/json"});
+    const formatted = json(2);
+    return formatted.size <= limit ? formatted : json(0);
+  }
+  scope.RigTrace = {analyze, compare, compareFindings, matchScope, currentPath, rotationDegrees, assetRef,
+    reportLimit, reportBlob};
 })(typeof module === "object" ? module.exports : globalThis);
