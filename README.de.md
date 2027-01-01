@@ -33,6 +33,8 @@ Suche unter **Changes** nach `size` oder `rotation`, um Größenänderungen und 
 
 **Export JSON** enthält unter anderem Objektnamen, Pfade, Positionen, Größen, Drehungen und Asset-IDs. Prüfe den Bericht vor der Weitergabe. Der Quelltext von Skripten bleibt aus dem Bericht heraus. RigTrace führt keine Skripte aus und kann die Unbedenklichkeit eines Modells nicht bestätigen.
 
+Bei mehr als 32 MiB lässt RigTrace die Einrückungen im JSON-Bericht weg. Ist die Datei dann immer noch größer als 32 MiB, erhältst du einen Hinweis und den vollständigen Download. Für Werkzeuge mit dieser Grenze kannst du ein kleineres Modell in Studio auswählen und einzeln exportieren.
+
 Vergleiche etwa `rbxassetid://42&version=2` mit `rbxassetid://42&version=3`. **Changes** zeigt die geänderte Version. Führende Nullen bleiben beim Vergleich außer Betracht. **Assets** erkennt auch Schriftfamilien. Bei einer festen Version enthält der JSON-Eintrag das Feld `version`. In XML schreibst du das kaufmännische Und als `&amp;`.
 
 Die Karte zeigt Mittelpunkte und unterstützte Verbindungen. Oberflächen und einige Constraints fehlen. Ob ein WeldConstraint aktiviert ist, speichert Studio in einem undokumentierten Feld. RigTrace wertet es nicht aus und behandelt diese Welds als aktiviert. Die Grenzen liegen bei 32 MiB, entpackt 256 MiB, 50.000 Instanzen und 128 Ebenen. Der Import weist ungültiges UTF-8 in XML, doppelte Eigenschaftsnamen und mehrere Eigenschaftsblöcke derselben Instanz zurück. [Technische Details und Tests](README.md)
