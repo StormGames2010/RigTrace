@@ -6,6 +6,23 @@ const a=item("Part","A"), b=item("MeshPart","B");
 const joint=(p,q,opts={})=>item("Motor6D","Joint",-1,{refs:{Part0:p,Part1:q},...opts});
 const codes=r=>r.findings.map(f=>f.code);
 
+test("report downloads compact only above the UTF-8 byte limit and never discard data",async()=>{
+  const {reportBlob} = require("../src/analyze.js").RigTrace;
+  const report = analyze([item("Script","Übung",-1,{source:"-- private"})]);
+  const formatted = JSON.stringify(report,null,2);
+  const size = Buffer.byteLength(formatted);
+  assert.ok(formatted.length < size);
+  const atLimit = reportBlob(report,size);
+  assert.equal(atLimit.type,"application/json");
+  assert.equal(await atLimit.text(),formatted);
+  for (const limit of [size-1,1]) {
+    const blob = reportBlob(report,limit);
+    const text = await blob.text();
+    assert.equal(text,JSON.stringify(report));
+    assert.ok(!text.includes("-- private"));
+  }
+});
+
 test("asset version changes are distinct from ID changes and missing pins",()=>{
   const sound=version=>analyze([item("Sound","Bell",-1,{assets:[
     {property:"SoundId",id:"9007199254740993",...(version ? {version} : {})}
