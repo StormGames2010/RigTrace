@@ -7,7 +7,8 @@
   // Compressed chunks can claim any size. Bound the total memory of one import.
   const MAX_UNPACKED = 256 * 1024 * 1024;
   const damaged = detail => Error("Damaged or unsupported binary file (" + detail + ").");
-  const utf8 = new TextDecoder();
+  // Length-prefixed fields contain text, including a possible initial U+FEFF.
+  const utf8 = new TextDecoder("utf-8", {ignoreBOM:true});
 
   function unlz4(input, size) {
     // One compressed byte adds at most 255 output bytes.
@@ -419,8 +420,9 @@
         else if (key === "Source") obj.source = data.text();
         else {
           const value = data.blob();
-          // Skip decoding meshes and other large binary strings.
-          if (value.length <= 8192) reference(obj, utf8.decode(value));
+          // assetRef counts UTF-16 code units. Each can need up to three
+          // UTF-8 bytes. Still skip decoding large binary data such as meshes.
+          if (value.length <= 3 * 8192) reference(obj, utf8.decode(value));
         }
       }
     } else if (type === 0x02 && ["Anchored", "Disabled", "Enabled"].includes(key)) {
